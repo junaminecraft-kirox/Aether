@@ -1229,6 +1229,480 @@ jobs:
           sed -i -E 's/^[[:blank:]]+func /func /' World.gd
           sed -i -E 's/^[[:blank:]]+func /func /' Main.gd
 
+          echo "Installing AETHER Nature Update 0.2"
+
+          python3 <<'PY'
+          import struct
+          import zlib
+          import random
+          import binascii
+          from pathlib import Path
+
+          random.seed(7281)
+
+          def rgb(s):
+              return tuple(bytes.fromhex(s))
+
+          def chunk(tag,data):
+              crc=binascii.crc32(tag+data)&0xffffffff
+              return (struct.pack(">I",len(data))+tag+
+                      data+struct.pack(">I",crc))
+
+          def save_png(path,w,h,pixels):
+              raw=b""
+
+              for y in range(h):
+                  raw+=b"\x00"
+                  for x in range(w):
+                      raw+=bytes(pixels[y][x])
+
+              out=b"\x89PNG\r\n\x1a\n"
+
+              out+=chunk(
+                  b"IHDR",
+                  struct.pack(">IIBBBBB",w,h,8,2,0,0,0)
+              )
+
+              out+=chunk(b"IDAT",zlib.compress(raw,9))
+              out+=chunk(b"IEND",b"")
+
+              Path(path).write_bytes(out)
+
+          tiles=[]
+
+          def tile(palette,rows):
+              pal=[rgb(c) for c in palette]
+              result=[]
+
+              assert len(rows)==8
+
+              for y in range(16):
+                  row=[]
+
+                  for x in range(16):
+                      i=int(rows[y//2][x//2])
+                      color=pal[i]
+
+                      noise=random.randint(-5,5)
+
+                      row.append(tuple(
+                          max(0,min(255,v+noise))
+                          for v in color
+                      ))
+
+                  result.append(row)
+
+              tiles.append(result)
+
+          # 0 - Meadow grass
+
+          tile([
+              "426839",
+              "507a41",
+              "628c49",
+              "719c50",
+              "82aa5c",
+              "92b865"
+          ],[
+              "22332123",
+              "34123432",
+              "23234223",
+              "12232341",
+              "34321232",
+              "23443223",
+              "32122342",
+              "23234123"
+          ])
+
+          # 1 - Forest soil
+
+          tile([
+              "48342a",
+              "5d4131",
+              "704e38",
+              "825c42",
+              "956b4b",
+              "a27d5a"
+          ],[
+              "23232122",
+              "32122343",
+              "21332222",
+              "12234231",
+              "23122232",
+              "34221322",
+              "22342231",
+              "21232342"
+          ])
+
+          # 2 - Mountain stone
+
+          tile([
+              "424b55",
+              "56616b",
+              "68737d",
+              "78828b",
+              "8c959b",
+              "a1a9ac"
+          ],[
+              "33221333",
+              "34212343",
+              "22123332",
+              "11234222",
+              "23333123",
+              "34332134",
+              "23222123",
+              "32123332"
+          ])
+
+          # 3 - Oak bark
+
+          tile([
+              "38291f",
+              "4d3526",
+              "61432e",
+              "78533a",
+              "8a6444",
+              "a27a50"
+          ],[
+              "13224312",
+              "13214312",
+              "14213213",
+              "23123213",
+              "23214312",
+              "13214322",
+              "13214212",
+              "14224312"
+          ])
+
+          # 4 - Emerald leaves
+
+          tile([
+              "1c3929",
+              "285036",
+              "34683f",
+              "417b48",
+              "55905a",
+              "69a263"
+          ],[
+              "12343212",
+              "23432123",
+              "34212343",
+              "23123232",
+              "12344321",
+              "23432123",
+              "34123234",
+              "21234321"
+          ])
+
+          # 5 - Warm beach sand
+
+          tile([
+              "ac9166",
+              "bea474",
+              "ceba8d",
+              "ddc99d",
+              "e6d4ae",
+              "efdfbc"
+          ],[
+              "33323433",
+              "23433323",
+              "33233343",
+              "34323233",
+              "23334332",
+              "33323433",
+              "43233323",
+              "32333432"
+          ])
+
+          # 6 - Alpine snow
+
+          tile([
+              "849dad",
+              "9db6c5",
+              "b2c8d5",
+              "c6d8df",
+              "d7e6ec",
+              "e8f1f4"
+          ],[
+              "34434334",
+              "43344343",
+              "34333443",
+              "43443434",
+              "33434343",
+              "44343344",
+              "34344334",
+              "43433443"
+          ])
+
+          # 7 - Grass and earth side
+
+          side=[]
+
+          roots=[
+              5,5,6,5,4,5,7,6,
+              5,4,5,6,5,7,5,4
+          ]
+
+          for y in range(16):
+              row=[]
+
+              for x in range(16):
+                  if y<roots[x]-1:
+                      color=tiles[0][y][x]
+                  elif y==roots[x]-1:
+                      color=(64,92,49)
+                  else:
+                      color=tiles[1][y][x]
+
+                  row.append(color)
+
+              side.append(row)
+
+          tiles.append(side)
+
+          # 8 - Oak annual rings
+
+          tile([
+              "59402c",
+              "755238",
+              "936e48",
+              "ad8657",
+              "c19b67",
+              "d3ae7a"
+          ],[
+              "11111111",
+              "13444431",
+              "14333341",
+              "14322341",
+              "14322341",
+              "14333341",
+              "13444431",
+              "11111111"
+          ])
+
+          atlas=[]
+
+          for y in range(16):
+              row=[]
+
+              for t in tiles:
+                  row.extend(t[y])
+
+              atlas.append(row)
+
+          save_png(
+              "NatureAtlas.png",
+              len(tiles)*16,
+              16,
+              atlas
+          )
+
+          print("Created custom pixel-art atlas")
+
+          world=Path("World.gd").read_text()
+
+          def replace(text,old,new):
+              if old not in text:
+                  raise RuntimeError(
+                      "Patch target missing: "+old[:100]
+                  )
+              return text.replace(old,new)
+
+          world=replace(
+              world,
+              "material.roughness=0.94",
+              """material.roughness=0.96
+              material.albedo_texture=preload("res://NatureAtlas.png")
+              material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+              material.metallic=0.0"""
+          )
+
+          world=replace(
+              world,
+              "Vector3(d),",
+              "Vector3(d),b,light,"
+          )
+
+          world=replace(
+              world,
+              "n:Vector3,c:Color):",
+              "n:Vector3,b:int,light:float,c:Color):"
+          )
+
+          world=replace(
+              world,
+              "var col=c*shade",
+              """var tile_id=b-1
+
+                  if b==1:
+                      if n.y>0.5:
+                          tile_id=0
+                      elif n.y< -0.5:
+                          tile_id=1
+                      else:
+                          tile_id=7
+
+                  if b==4 and absf(n.y)>0.5:
+                      tile_id=8
+
+                  var local_pos:Vector3=corners[i]-p
+                  var tx=local_pos.x
+                  var ty=1.0-local_pos.y
+
+                  if absf(n.x)>0.5:
+                      tx=local_pos.z
+
+                  if absf(n.y)>0.5:
+                      tx=local_pos.x
+                      ty=local_pos.z
+
+                  var uv=Vector2(
+                      (float(tile_id)+lerpf(0.002,0.998,tx))/9.0,
+                      lerpf(0.002,0.998,ty)
+                  )
+
+                  st.set_uv(uv)
+
+                  var brightness=clampf(light*shade,0.5,1.0)
+                  var col=Color.WHITE*brightness"""
+          )
+
+          Path("World.gd").write_text(world)
+
+          main=Path("Main.gd").read_text()
+
+          changes={
+              "sky_top_color=Color(\"347bd0\")":
+              "sky_top_color=Color(\"527fa8\")",
+
+              "sky_horizon_color=Color(\"d5edff\")":
+              "sky_horizon_color=Color(\"b8cedd\")",
+
+              "ground_horizon_color=Color(\"c6e5f7\")":
+              "ground_horizon_color=Color(\"a7c0ce\")",
+
+              "ground_bottom_color=Color(\"638497\")":
+              "ground_bottom_color=Color(\"536f7f\")",
+
+              "sun_angle_max=16.0":
+              "sun_angle_max=8.0",
+
+              "ambient_light_energy=0.72":
+              "ambient_light_energy=0.58",
+
+              "tonemap_exposure=1.08":
+              "tonemap_exposure=0.86",
+
+              "fog_density=0.014":
+              "fog_density=0.011",
+
+              "fog_sky_affect=0.22":
+              "fog_sky_affect=0.15",
+
+              "fog_sun_scatter=0.25":
+              "fog_sun_scatter=0.12",
+
+              "fog_light_color=Color(\"b8d7ef\")":
+              "fog_light_color=Color(\"a4bdce\")",
+
+              "light_color=Color(\"fff1ce\")":
+              "light_color=Color(\"ffeaca\")",
+
+              "sun.light_energy=1.28":
+              "sun.light_energy=0.88",
+
+              "emission_energy_multiplier=2.4":
+              "emission_energy_multiplier=1.55",
+
+              "ALPHA 0.1":
+              "ALPHA 0.2"
+          }
+
+          for a,b in changes.items():
+              main=main.replace(a,b)
+
+          Path("Main.gd").write_text(main)
+
+          water=Path("Water.gdshader").read_text()
+
+          water=water.replace(
+              "vec3(0.015,0.26,0.46)",
+              "vec3(0.012,0.12,0.21)"
+          )
+
+          water=water.replace(
+              "vec3(0.06,0.65,0.72)",
+              "vec3(0.035,0.34,0.39)"
+          )
+
+          water=water.replace(
+              "ROUGHNESS=0.17",
+              "ROUGHNESS=0.26"
+          )
+
+          water=water.replace(
+              "SPECULAR=0.75",
+              "SPECULAR=0.48"
+          )
+
+          water=water.replace(
+              "ALPHA=0.82",
+              "ALPHA=0.74"
+          )
+
+          water=water.replace(
+              "*0.065",
+              "*0.045"
+          )
+
+          water=water.replace(
+              "*0.043",
+              "*0.028"
+          )
+
+          Path("Water.gdshader").write_text(water)
+
+          config=Path("project.godot").read_text()
+
+          config=config.replace(
+              'config/name="AETHER"',
+              'config/name="AETHER 0.2"'
+          )
+
+          config=config.replace(
+              'config/version="0.1"',
+              'config/version="0.2"'
+          )
+
+          Path("project.godot").write_text(config)
+
+          export=Path("export_presets.cfg").read_text()
+
+          export=export.replace(
+              "com.aether.shatteredskies",
+              "com.aether.naturealpha"
+          )
+
+          export=export.replace(
+              'package/name="AETHER"',
+              'package/name="AETHER 0.2"'
+          )
+
+          export=export.replace(
+              "version/code=1",
+              "version/code=2"
+          )
+
+          export=export.replace(
+              'version/name="0.1"',
+              'version/name="0.2"'
+          )
+
+          Path("export_presets.cfg").write_text(export)
+
+          print("AETHER Nature Update installed")
+          PY
+
           echo "Checking World.gd..."
           nl -ba World.gd | sed -n '215,245p'
 
