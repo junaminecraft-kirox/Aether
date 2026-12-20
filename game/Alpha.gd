@@ -66,8 +66,7 @@ var elapsed=0.0
 var previous_playing=false
 
 func _ready():
-    game=get_parent()
-
+    game = get_parent(); call_deferred("add_child", preload("res://Settings.gd").new())
     hand=HandScript.new()
     hand.setup(game)
 
