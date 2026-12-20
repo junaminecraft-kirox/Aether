@@ -892,7 +892,7 @@ func _process(dt):
 
     overlay.queue_redraw()
 
-    @onready var settings_module = install_settings_module()
+@onready var settings_module = install_settings_module()
 
 func install_settings_module():
     var module = preload("res://Settings.gd").new()
