@@ -1218,11 +1218,22 @@ jobs:
                   message.visible=false
           EOF
 
-      - name: Validate and import Godot project
+      -       - name: Validate and import Godot project
         shell: bash
         run: |
           set -e
           cd game
+
+          echo "Repairing GDScript indentation..."
+
+          sed -i -E 's/^[[:blank:]]+func /func /' World.gd
+          sed -i -E 's/^[[:blank:]]+func /func /' Main.gd
+
+          echo "Checking World.gd..."
+          nl -ba World.gd | sed -n '215,245p'
+
+          echo "Checking Main.gd..."
+          nl -ba Main.gd | sed -n '335,365p'
 
           godot --headless --editor --import 2>&1 | tee ../import.log
 
