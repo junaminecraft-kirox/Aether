@@ -497,9 +497,9 @@ func _process(dt):
     var breath=sin(Time.get_ticks_msec()*0.002)*0.002
 
     pivot.position=Vector3(
-        0.185+bx-attack_wave*0.065,
-        -0.131+by+breath-attack_wave*0.025,
-        -0.273-attack_wave*0.065
+        0.205+bx-attack_wave*0.065,
+        -0.158+by+breath-attack_wave*0.025,
+        -0.305-attack_wave*0.065
     )
 
     pivot.rotation_degrees=Vector3(
