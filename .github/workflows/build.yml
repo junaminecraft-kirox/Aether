@@ -1739,6 +1739,8 @@ jobs:
           sed -i 's|com.aether.naturealpha|com.aether.combatalpha|g' export_presets.cfg
 
           echo "Combat Update installed"
+
+                    python3 ../Upgrade.py
           echo "Checking World.gd..."
           nl -ba World.gd | sed -n '215,245p'
 
