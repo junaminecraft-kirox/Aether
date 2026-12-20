@@ -1,0 +1,1283 @@
+name: AETHER Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Download Godot Engine
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$HOME/godot"
+          cd "$HOME/godot"
+
+          BASE=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+
+          curl -fL --retry 3 \
+            "$BASE/Godot_v4.4.1-stable_linux.x86_64.zip" \
+            -o godot.zip
+
+          unzip -q godot.zip
+          mv Godot_v4.4.1-stable_linux.x86_64 godot
+          chmod +x godot
+
+          curl -fL --retry 3 \
+            "$BASE/Godot_v4.4.1-stable_export_templates.tpz" \
+            -o templates.zip
+
+          T="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p "$T"
+
+          unzip -q -j templates.zip \
+            "templates/android*" -d "$T"
+
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Configure Android
+        shell: bash
+        run: |
+          set -e
+
+          mkdir -p "$HOME/.android"
+          mkdir -p "$HOME/.config/godot"
+
+          "$JAVA_HOME/bin/keytool" -genkeypair \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Create AETHER project
+        shell: bash
+        run: |
+          mkdir -p game output
+
+          cat > game/project.godot <<'EOF'
+          config_version=5
+
+          [application]
+          config/name="AETHER"
+          config/version="0.1"
+          run/main_scene="res://Main.tscn"
+          boot_splash/bg_color=Color(0.05,0.12,0.18,1)
+          boot_splash/show_image=false
+
+          [display]
+          window/size/viewport_width=1152
+          window/size/viewport_height=540
+          window/stretch/mode="canvas_items"
+          window/stretch/aspect="expand"
+          window/handheld/orientation=0
+
+          [rendering]
+          renderer/rendering_method="mobile"
+          renderer/rendering_method.mobile="mobile"
+          scaling_3d/scale=0.85
+          lights_and_shadows/directional_shadow/size=2048
+          anti_aliasing/quality/msaa_3d=1
+          textures/default_filters/use_nearest_mipmap_filter=false
+
+          [input_devices]
+          pointing/emulate_mouse_from_touch=true
+          pointing/emulate_touch_from_mouse=false
+          EOF
+
+          cat > game/Main.tscn <<'EOF'
+          [gd_scene load_steps=2 format=3]
+
+          [ext_resource type="Script" path="res://Main.gd" id="1"]
+
+          [node name="Aether" type="Node3D"]
+          script = ExtResource("1")
+          EOF
+
+          cat > game/export_presets.cfg <<'EOF'
+          [preset.0]
+
+          name="Android"
+          platform="Android"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="../output/Aether.apk"
+          script_export_mode=2
+
+          [preset.0.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="0.1"
+          package/unique_name="com.aether.shatteredskies"
+          package/name="AETHER"
+          package/signed=true
+          screen/immersive_mode=true
+          screen/support_small=true
+          screen/support_normal=true
+          screen/support_large=true
+          screen/support_xlarge=true
+          graphics/opengl_debug=false
+          permissions/internet=false
+          EOF
+
+      - name: Create water shader
+        shell: bash
+        run: |
+          cat > game/Water.gdshader <<'EOF'
+          shader_type spatial;
+          render_mode cull_disabled, depth_prepass_alpha;
+
+          varying vec3 world_pos;
+
+          void vertex(){
+              vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+
+              VERTEX.y+=sin(p.x*0.55+TIME*1.3)*0.065;
+              VERTEX.y+=cos(p.z*0.71+TIME)*0.043;
+
+              world_pos=p;
+          }
+
+          void fragment(){
+              vec2 p=world_pos.xz;
+
+              float wave=sin(p.x*0.7+TIME*1.4)
+                *cos(p.y*0.9-TIME*0.8);
+
+              float ripple=sin(p.x*2.0+p.y*1.7+TIME);
+
+              vec3 deep=vec3(0.015,0.26,0.46);
+              vec3 bright=vec3(0.06,0.65,0.72);
+
+              ALBEDO=mix(deep,bright,0.52+wave*0.15);
+
+              NORMAL=normalize(NORMAL+
+                vec3(wave*0.075,0.0,ripple*0.045));
+
+              ROUGHNESS=0.17;
+              METALLIC=0.08;
+              SPECULAR=0.75;
+              ALPHA=0.82;
+          }
+          EOF
+
+      - name: Create procedural world
+        shell: bash
+        run: |
+          cat > game/World.gd <<'EOF'
+          extends Node3D
+
+          const SIZE=12
+          const SEA=8
+          const HEIGHT=48
+
+          var radius=4
+          var chunks={}
+          var edits={}
+          var dirty={}
+          var noise=FastNoiseLite.new()
+          var detail=FastNoiseLite.new()
+          var material=StandardMaterial3D.new()
+
+          var colors=[
+              Color.BLACK,
+              Color("7ebd48"),
+              Color("91603c"),
+              Color("9299a3"),
+              Color("946035"),
+              Color("37934c"),
+              Color("e8d28d"),
+              Color("b4d8e5")
+          ]
+
+          const DIRS=[
+              Vector3i(1,0,0),
+              Vector3i(-1,0,0),
+              Vector3i(0,1,0),
+              Vector3i(0,-1,0),
+              Vector3i(0,0,1),
+              Vector3i(0,0,-1)
+          ]
+
+          func _ready():
+              noise.seed=729351
+              noise.frequency=0.014
+              noise.fractal_octaves=4
+              noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+
+              detail.seed=41922
+              detail.frequency=0.055
+              detail.fractal_octaves=3
+
+              material.vertex_color_use_as_albedo=true
+              material.roughness=0.94
+
+          func height_at(x:int,z:int)->int:
+              var a=noise.get_noise_2d(x,z)
+              var b=detail.get_noise_2d(x,z)
+
+              var h=12.0+a*16.0+b*3.4
+              h+=pow(maxf(0.0,a),2.0)*11.0
+
+              var d=Vector2(x,z).length()
+              if d<14:
+                  h=lerpf(13.0,h,d/14.0)
+
+              return clampi(floori(h),3,36)
+
+          func random_at(x:int,z:int)->float:
+              return float(abs(hash(Vector2i(x,z)))%10007)/10007.0
+
+          func key_at(p:Vector3)->Vector2i:
+              return Vector2i(
+                  floori(p.x/SIZE),
+                  floori(p.z/SIZE)
+              )
+
+          func index_at(x:int,y:int,z:int)->int:
+              return (x+1)+(SIZE+2)*((z+1)+(SIZE+2)*y)
+
+          func create_data(k:Vector2i)->PackedByteArray:
+              var data=PackedByteArray()
+              data.resize((SIZE+2)*(SIZE+2)*HEIGHT)
+
+              var ox=k.x*SIZE
+              var oz=k.y*SIZE
+
+              for x in range(-1,SIZE+1):
+                  for z in range(-1,SIZE+1):
+                      var h=height_at(ox+x,oz+z)
+
+                      for y in range(h+1):
+                          var b=3
+
+                          if y==h:
+                              b=1
+                          elif y>h-3:
+                              b=2
+
+                          if h<=SEA+1 and y>=h-2:
+                              b=6
+
+                          if h>=29 and y>=h-1:
+                              b=7
+
+                          data[index_at(x,y,z)]=b
+
+              for x in range(-3,SIZE+3):
+                  for z in range(-3,SIZE+3):
+                      var wx=ox+x
+                      var wz=oz+z
+
+                      if posmod(wx,4)!=0 or posmod(wz,4)!=0:
+                          continue
+
+                      if random_at(wx,wz)<0.62:
+                          continue
+
+                      if Vector2(wx,wz).length()<7:
+                          continue
+
+                      var h=height_at(wx,wz)
+
+                      if h<=SEA+1 or h>=26:
+                          continue
+
+                      var trunk=4+int(random_at(wz,wx)*3)
+
+                      for dy in range(1,trunk+1):
+                          if x>=-1 and x<=SIZE and z>=-1 and z<=SIZE:
+                              data[index_at(x,h+dy,z)]=4
+
+                      for dy in range(-2,3):
+                          for dx in range(-2,3):
+                              for dz in range(-2,3):
+                                  var xx=x+dx
+                                  var zz=z+dz
+
+                                  if xx < -1 or xx>SIZE:
+                                      continue
+                                  if zz < -1 or zz>SIZE:
+                                      continue
+
+                                  if dx*dx+dz*dz+dy*dy>6:
+                                      continue
+
+                                  var i=index_at(xx,h+trunk+dy,zz)
+
+                                  if data[i]==0:
+                                      data[i]=5
+
+              for p in edits:
+                  var ex=p.x-ox
+                  var ez=p.z-oz
+
+                  if ex>=-1 and ex<=SIZE and ez>=-1 and ez<=SIZE:
+                      if p.y>=0 and p.y<HEIGHT:
+                          data[index_at(ex,p.y,ez)]=edits[p]
+
+              return data
+
+          func build(k:Vector2i):
+              var data=create_data(k)
+              var st=SurfaceTool.new()
+              st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+              var ox=k.x*SIZE
+              var oz=k.y*SIZE
+
+              for x in range(SIZE):
+                  for z in range(SIZE):
+                      for y in range(HEIGHT):
+                          var b=data[index_at(x,y,z)]
+
+                          if b==0:
+                              continue
+
+                          var variation=0.91+random_at(
+                              ox+x+y*29,oz+z-y*17)*0.15
+
+                          for d in DIRS:
+                              var ny=y+d.y
+
+                              if ny<0:
+                                  continue
+
+                              if ny<HEIGHT:
+                                  var adjacent=data[index_at(
+                                      x+d.x,ny,z+d.z)]
+
+                                  if adjacent!=0:
+                                      continue
+
+                              var col:Color=colors[b]
+
+                              if b==1 and d.y==0:
+                                  col=Color("849345")
+
+                              var light=variation
+
+                              if d.y<0:
+                                  light*=0.56
+                              elif d.y==0:
+                                  light*=0.88
+
+                              if b==5:
+                                  light*=0.9+random_at(
+                                      ox+x,oz+z)*0.22
+
+                              col*=light
+                              col.a=1.0
+
+                              add_face(
+                                  st,
+                                  Vector3(x,y,z),
+                                  Vector3(d),
+                                  col
+                              )
+
+              var mesh=st.commit()
+
+              if chunks.has(k):
+                  var previous=chunks[k]
+                  remove_child(previous)
+                  previous.queue_free()
+
+              var obj=MeshInstance3D.new()
+              obj.mesh=mesh
+              obj.material_override=material
+              obj.position=Vector3(ox,0,oz)
+
+              add_child(obj)
+              obj.create_trimesh_collision()
+
+              chunks[k]=obj
+              dirty.erase(k)
+                    func add_face(st:SurfaceTool,p:Vector3,n:Vector3,c:Color):
+              var u=Vector3.RIGHT
+
+              if absf(n.x)>0.5:
+                  u=Vector3.BACK
+
+              var v=u.cross(n)
+
+              var center=p+Vector3.ONE*0.5+n*0.5
+
+              var corners=[
+                  center-u*0.5-v*0.5,
+                  center+u*0.5-v*0.5,
+                  center+u*0.5+v*0.5,
+                  center-u*0.5+v*0.5
+              ]
+
+              for i in [0,1,2,0,2,3]:
+                  var shade=1.0
+
+                  if n.y==0.0 and corners[i].y<center.y:
+                      shade=0.84
+
+                  var col=c*shade
+                  col.a=1.0
+
+                  st.set_normal(n)
+                  st.set_color(col)
+                  st.add_vertex(corners[i])
+
+          func update_world(pos:Vector3):
+              var center=key_at(pos)
+
+              for k in chunks.keys():
+                  var dist=k-center
+
+                  if maxi(abs(dist.x),abs(dist.y))>radius+1:
+                      chunks[k].queue_free()
+                      chunks.erase(k)
+                      dirty.erase(k)
+
+              if not dirty.is_empty():
+                  var first=dirty.keys()[0]
+                  if chunks.has(first):
+                      build(first)
+                  else:
+                      dirty.erase(first)
+                  return
+
+              var nearest=Vector2i.ZERO
+              var best=999999
+              var found=false
+
+              for x in range(-radius,radius+1):
+                  for z in range(-radius,radius+1):
+                      var k=center+Vector2i(x,z)
+
+                      if not chunks.has(k):
+                          var d=x*x+z*z
+
+                          if d<best:
+                              best=d
+                              nearest=k
+                              found=true
+
+              if found:
+                  build(nearest)
+
+          func change_block(p:Vector3i,b:int):
+              if p.y<=0 or p.y>=HEIGHT-1:
+                  return
+
+              edits[p]=b
+
+              var k=Vector2i(
+                  floori(float(p.x)/SIZE),
+                  floori(float(p.z)/SIZE)
+              )
+
+              dirty[k]=true
+
+              if posmod(p.x,SIZE)==0:
+                  dirty[k+Vector2i.LEFT]=true
+
+              if posmod(p.x,SIZE)==SIZE-1:
+                  dirty[k+Vector2i.RIGHT]=true
+
+              if posmod(p.z,SIZE)==0:
+                  dirty[k+Vector2i.UP]=true
+
+              if posmod(p.z,SIZE)==SIZE-1:
+                  dirty[k+Vector2i.DOWN]=true
+          EOF
+
+      - name: Create game and mobile controls
+        shell: bash
+        run: |
+          cat > game/Main.gd <<'EOF'
+          extends Node3D
+
+          const WorldScript=preload("res://World.gd")
+
+          var world
+          var player=CharacterBody3D.new()
+          var camera=Camera3D.new()
+          var menu_camera=Camera3D.new()
+          var sun=DirectionalLight3D.new()
+          var water=MeshInstance3D.new()
+
+          var ui=CanvasLayer.new()
+          var menu=Control.new()
+          var hud=Control.new()
+          var quest=Label.new()
+          var message=Label.new()
+
+          var playing=false
+          var loaded=false
+          var yaw=0.0
+          var pitch=-0.12
+
+          var stick_id=-1
+          var look_id=-1
+          var movement=Vector2.ZERO
+          var previous_touch=Vector2.ZERO
+
+          var selected=1
+          var jump_request=false
+          var mine_request=false
+          var place_request=false
+
+          var crystals=[]
+          var collected=[false,false,false]
+
+          var targets=[
+              Vector2i(44,-52),
+              Vector2i(-78,-93),
+              Vector2i(118,82)
+          ]
+
+          var clock=0.0
+          var save_timer=0.0
+          var message_timer=0.0
+          var menu_title
+          var play_button
+          var quality_button
+          var quality=1
+
+          func _ready():
+              Engine.max_fps=60
+
+              world=WorldScript.new()
+              add_child(world)
+
+              create_environment()
+              create_player()
+              load_game()
+
+              var start=world.key_at(player.position)
+              world.build(start)
+
+              create_water()
+              create_crystals()
+              create_ui()
+
+              menu_camera.current=true
+              loaded=true
+
+          func create_environment():
+              var environment_node=WorldEnvironment.new()
+              var env=Environment.new()
+              var sky=Sky.new()
+              var sky_material=ProceduralSkyMaterial.new()
+
+              sky_material.sky_top_color=Color("347bd0")
+              sky_material.sky_horizon_color=Color("d5edff")
+              sky_material.ground_horizon_color=Color("c6e5f7")
+              sky_material.ground_bottom_color=Color("638497")
+              sky_material.sun_angle_max=16.0
+              sky_material.sun_curve=0.1
+
+              sky.sky_material=sky_material
+
+              env.background_mode=Environment.BG_SKY
+              env.sky=sky
+
+              env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+              env.ambient_light_energy=0.72
+
+              env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+              env.tonemap_exposure=1.08
+
+              env.fog_enabled=true
+              env.fog_light_color=Color("b8d7ef")
+              env.fog_density=0.014
+              env.fog_sky_affect=0.22
+              env.fog_sun_scatter=0.25
+
+              environment_node.environment=env
+              add_child(environment_node)
+
+              sun.rotation_degrees=Vector3(-48,-33,0)
+              sun.light_color=Color("fff1ce")
+              sun.light_energy=1.28
+              sun.shadow_enabled=true
+              sun.directional_shadow_max_distance=47
+              sun.shadow_bias=0.05
+              add_child(sun)
+
+              add_child(menu_camera)
+              menu_camera.fov=73
+              menu_camera.far=180
+
+          func create_player():
+              add_child(player)
+
+              var shape=CollisionShape3D.new()
+              var capsule=CapsuleShape3D.new()
+
+              capsule.radius=0.31
+              capsule.height=1.8
+
+              shape.shape=capsule
+              shape.position.y=0.9
+
+              player.add_child(shape)
+              player.floor_snap_length=0.2
+
+              player.add_child(camera)
+              camera.position.y=1.62
+              camera.fov=78
+              camera.near=0.045
+              camera.far=180
+
+              player.position=Vector3(
+                  2.5,
+                  world.height_at(2,2)+1.2,
+                  2.5
+              )
+
+          func create_water():
+              var plane=PlaneMesh.new()
+              plane.size=Vector2(180,180)
+              plane.subdivide_width=100
+              plane.subdivide_depth=100
+
+              var material=ShaderMaterial.new()
+              material.shader=preload("res://Water.gdshader")
+
+              water.mesh=plane
+              water.material_override=material
+              water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+              water.position.y=8.75
+
+              add_child(water)
+
+          func create_crystals():
+              for i in range(targets.size()):
+                  var p=targets[i]
+
+                  var crystal=MeshInstance3D.new()
+                  var mesh=PrismMesh.new()
+                  mesh.size=Vector3(1.2,3.2,1.2)
+
+                  var mat=StandardMaterial3D.new()
+                  mat.albedo_color=Color("58fff1")
+                  mat.emission_enabled=true
+                  mat.emission=Color("18dccd")
+                  mat.emission_energy_multiplier=2.4
+                  mat.metallic=0.25
+                  mat.roughness=0.15
+
+                  crystal.mesh=mesh
+                  crystal.material_override=mat
+
+                  crystal.position=Vector3(
+                      p.x+0.5,
+                      maxf(world.height_at(p.x,p.y),9)+3.0,
+                      p.y+0.5
+                  )
+
+                  crystal.visible=not collected[i]
+                  add_child(crystal)
+                  crystals.append(crystal)
+
+          func create_ui():
+              add_child(ui)
+              ui.add_child(menu)
+              ui.add_child(hud)
+
+              menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+              hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+              var shade=ColorRect.new()
+              shade.color=Color(0.015,0.06,0.12,0.38)
+              menu.add_child(shade)
+              shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+              var box=VBoxContainer.new()
+              box.anchor_left=0.5
+              box.anchor_right=0.5
+              box.anchor_top=0.5
+              box.anchor_bottom=0.5
+              box.offset_left=-215
+              box.offset_right=215
+              box.offset_top=-188
+              box.offset_bottom=188
+              box.alignment=BoxContainer.ALIGNMENT_CENTER
+              box.add_theme_constant_override("separation",12)
+              menu.add_child(box)
+
+              menu_title=Label.new()
+              menu_title.text="A E T H E R"
+              menu_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+              menu_title.add_theme_font_size_override("font_size",61)
+              menu_title.add_theme_color_override(
+                  "font_color",Color("e6fff7"))
+              menu_title.add_theme_color_override(
+                  "font_shadow_color",Color("123849"))
+              menu_title.add_theme_constant_override(
+                  "shadow_offset_y",5)
+
+              box.add_child(menu_title)
+
+              var subtitle=Label.new()
+              subtitle.text="О С К О Л К И   Н Е Б Е С"
+              subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+              subtitle.add_theme_font_size_override("font_size",17)
+              subtitle.add_theme_color_override(
+                  "font_color",Color("a6f7ea"))
+              box.add_child(subtitle)
+
+              play_button=make_button("ИГРАТЬ",true)
+              box.add_child(play_button)
+              play_button.pressed.connect(start_game)
+
+              quality_button=make_button("ГРАФИКА: ВЫСОКАЯ",false)
+              box.add_child(quality_button)
+              quality_button.pressed.connect(change_quality)
+
+              var story=make_button("ИСТОРИЯ",false)
+              box.add_child(story)
+              story.pressed.connect(show_story)
+
+              var version=Label.new()
+              version.text="AETHER  /  ALPHA 0.1   •   MOBILE"
+              version.position=Vector2(20,15)
+              version.add_theme_font_size_override("font_size",15)
+              menu.add_child(version)
+
+              hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+              hud.draw.connect(draw_controls)
+              hud.visible=false
+
+              quest.position=Vector2(25,20)
+              quest.add_theme_font_size_override("font_size",19)
+              quest.add_theme_color_override(
+                  "font_shadow_color",Color.BLACK)
+              quest.add_theme_constant_override(
+                  "shadow_offset_y",2)
+              hud.add_child(quest)
+
+              message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+              message.add_theme_font_size_override("font_size",23)
+              message.add_theme_color_override(
+                  "font_shadow_color",Color.BLACK)
+              message.add_theme_constant_override(
+                  "shadow_offset_y",3)
+
+              ui.add_child(message)
+
+          func make_button(text:String,accent:bool)->Button:
+              var b=Button.new()
+              b.text=text
+              b.custom_minimum_size=Vector2(410,61)
+              b.add_theme_font_size_override("font_size",21)
+
+              var style=StyleBoxFlat.new()
+              style.bg_color=Color(0.04,0.14,0.21,0.87)
+
+              if accent:
+                  style.bg_color=Color(0.05,0.54,0.47,0.95)
+
+              style.set_corner_radius_all(13)
+              style.set_border_width_all(2)
+              style.border_color=Color(0.75,1.0,1.0,0.35)
+              style.shadow_size=6
+              style.shadow_color=Color(0,0,0,0.32)
+
+              b.add_theme_stylebox_override("normal",style)
+              b.add_theme_stylebox_override("hover",style)
+
+              var pressed=style.duplicate()
+              pressed.bg_color=Color("287f83")
+              b.add_theme_stylebox_override("pressed",pressed)
+
+              return b
+
+          func show_story():
+              notify("Ты — последний Архитектор.\nНайди три небесных кристалла и верни миру равновесие.",6.0)
+
+          func change_quality():
+              quality=(quality+1)%3
+
+              var names=["БАЛАНС","ВЫСОКАЯ","УЛЬТРА"]
+
+              quality_button.text="ГРАФИКА: "+names[quality]
+              world.radius=[3,4,5][quality]
+
+              get_viewport().scaling_3d_scale=[0.68,0.85,1.0][quality]
+              sun.directional_shadow_max_distance=[30.0,47.0,64.0][quality]
+
+          func start_game():
+              playing=true
+              menu.visible=false
+              hud.visible=true
+              camera.current=true
+              notify("Люми: Найди три осколка небесного ядра.",5.0)
+              hud.queue_redraw()
+
+          func return_menu():
+              playing=false
+              movement=Vector2.ZERO
+              stick_id=-1
+              look_id=-1
+              menu.visible=true
+              hud.visible=false
+              menu_camera.current=true
+              play_button.text="ПРОДОЛЖИТЬ"
+              save_game()
+
+          func notify(text:String,duration:float=3.0):
+              message.text=text
+              message_timer=duration
+              message.visible=true
+
+          func stick_center()->Vector2:
+              var s=get_viewport().get_visible_rect().size
+              return Vector2(133,s.y-127)
+
+          func hotbar_rect(i:int)->Rect2:
+              var s=get_viewport().get_visible_rect().size
+              return Rect2(
+                  s.x*0.5-165+(i-1)*55,
+                  s.y-73,
+                  49,49
+              )
+                    func draw_controls():
+              var s=hud.size
+              var center=s*0.5
+              var base=stick_center()
+
+              var transparent=Color(0.03,0.12,0.19,0.48)
+              var outline=Color(0.85,1,1,0.66)
+
+              hud.draw_circle(base,82,transparent)
+              hud.draw_arc(base,82,0,TAU,60,outline,2.5,true)
+
+              hud.draw_circle(
+                  base+movement*48,
+                  31,
+                  Color(0.85,0.98,1,0.72)
+              )
+
+              hud.draw_line(
+                  center-Vector2(10,0),
+                  center+Vector2(10,0),
+                  Color.WHITE,2.5)
+
+              hud.draw_line(
+                  center-Vector2(0,10),
+                  center+Vector2(0,10),
+                  Color.WHITE,2.5)
+
+              var positions=[
+                  Vector2(s.x-85,s.y-182),
+                  Vector2(s.x-181,s.y-81),
+                  Vector2(s.x-78,s.y-81),
+                  Vector2(s.x-53,50)
+              ]
+
+              var names=["ВВЕРХ","ЛОМАТЬ","+","II"]
+              var font=ThemeDB.fallback_font
+
+              for i in range(4):
+                  var r=44.0
+                  if i==3:
+                      r=30.0
+
+                  hud.draw_circle(positions[i],r,transparent)
+                  hud.draw_arc(
+                      positions[i],r,0,TAU,48,
+                      outline,2.5,true)
+
+                  var fs=15
+                  if i>=2:
+                      fs=27
+
+                  hud.draw_string(
+                      font,
+                      positions[i]+Vector2(-44,7),
+                      names[i],
+                      HORIZONTAL_ALIGNMENT_CENTER,
+                      88,fs,Color.WHITE
+                  )
+
+              for i in range(1,7):
+                  var rect=hotbar_rect(i)
+                  hud.draw_rect(rect,transparent)
+
+                  var color=Color(1,1,1,0.45)
+
+                  if selected==i:
+                      color=Color("8dfff0")
+
+                  hud.draw_rect(rect,color,false,3.0)
+
+                  var inner=rect.grow(-9)
+                  hud.draw_rect(inner,world.colors[i])
+
+                  hud.draw_line(
+                      inner.position,
+                      inner.position+Vector2(inner.size.x,0),
+                      Color(1,1,1,0.45),3.0
+                  )
+
+          func _input(event):
+              if not playing:
+                  return
+
+              var s=get_viewport().get_visible_rect().size
+
+              if event is InputEventScreenTouch:
+                  var p=event.position
+
+                  if event.pressed:
+                      if p.distance_to(Vector2(s.x-53,50))<45:
+                          return_menu()
+                          return
+
+                      if p.distance_to(Vector2(s.x-85,s.y-182))<55:
+                          jump_request=true
+                          return
+
+                      if p.distance_to(Vector2(s.x-181,s.y-81))<55:
+                          mine_request=true
+                          return
+
+                      if p.distance_to(Vector2(s.x-78,s.y-81))<55:
+                          place_request=true
+                          return
+
+                      for i in range(1,7):
+                          if hotbar_rect(i).has_point(p):
+                              selected=i
+                              hud.queue_redraw()
+                              return
+
+                      if p.x<s.x*0.36 and p.y>s.y*0.38:
+                          if stick_id==-1:
+                              stick_id=event.index
+                              movement=((p-stick_center())/58.0).limit_length()
+                              hud.queue_redraw()
+                              return
+
+                      if look_id==-1:
+                          look_id=event.index
+                          previous_touch=p
+
+                  else:
+                      if event.index==stick_id:
+                          stick_id=-1
+                          movement=Vector2.ZERO
+                          hud.queue_redraw()
+
+                      if event.index==look_id:
+                          look_id=-1
+
+              if event is InputEventScreenDrag:
+                  if event.index==stick_id:
+                      movement=((event.position-stick_center())/58.0).limit_length()
+                      hud.queue_redraw()
+
+                  if event.index==look_id:
+                      var delta=event.position-previous_touch
+                      previous_touch=event.position
+
+                      yaw-=delta.x*0.004
+                      pitch=clampf(pitch-delta.y*0.004,-1.46,1.46)
+
+          func interact(place:bool):
+              var origin=camera.global_position
+              var end=origin-camera.global_transform.basis.z*7.0
+
+              var query=PhysicsRayQueryParameters3D.create(origin,end)
+              query.exclude=[player.get_rid()]
+
+              var hit=get_world_3d().direct_space_state.intersect_ray(query)
+
+              if hit.is_empty():
+                  return
+
+              var point:Vector3=hit.position
+              var normal:Vector3=hit.normal
+
+              if place:
+                  point+=normal*0.1
+              else:
+                  point-=normal*0.1
+
+              var block=Vector3i(point.floor())
+
+              if place:
+                  var center=Vector3(block)+Vector3.ONE*0.5
+                  var delta=center-player.position
+
+                  if absf(delta.x)<0.82 and absf(delta.z)<0.82:
+                      if delta.y>-0.48 and delta.y<2.3:
+                          return
+
+                  world.change_block(block,selected)
+              else:
+                  world.change_block(block,0)
+
+          func _physics_process(dt):
+              if not playing:
+                  return
+
+              player.rotation.y=yaw
+              camera.rotation.x=pitch
+
+              var dir=Vector3(movement.x,0,movement.y)
+              dir=player.transform.basis*dir
+
+              player.velocity.x=dir.x*5.8
+              player.velocity.z=dir.z*5.8
+
+              if player.position.y<8.35:
+                  player.velocity.y=lerpf(
+                      player.velocity.y,
+                      3.1,dt*5.0)
+
+                  player.velocity.x*=0.62
+                  player.velocity.z*=0.62
+              elif not player.is_on_floor():
+                  player.velocity.y-=20.5*dt
+
+              if jump_request:
+                  if player.is_on_floor() or player.position.y<8.6:
+                      player.velocity.y=8.1
+                  jump_request=false
+
+              player.move_and_slide()
+
+              if player.position.y < -8:
+                  player.position=Vector3(2.5,19,2.5)
+                  player.velocity=Vector3.ZERO
+
+              if mine_request:
+                  interact(false)
+                  mine_request=false
+
+              if place_request:
+                  interact(true)
+                  place_request=false
+
+          func update_quest():
+              var nearest=999999.0
+              var target=-1
+              var count=0
+
+              for i in range(crystals.size()):
+                  if collected[i]:
+                      count+=1
+                      continue
+
+                  var delta=crystals[i].global_position-player.global_position
+                  var distance=Vector2(delta.x,delta.z).length()
+
+                  if distance<3.0:
+                      collected[i]=true
+                      crystals[i].visible=false
+                      notify("Небесный кристалл найден!")
+                      save_game()
+                      count+=1
+                  elif distance<nearest:
+                      nearest=distance
+                      target=i
+
+              if count==3:
+                  quest.text="Кристаллы: 3 / 3\nРавновесие восстановлено!"
+                  return
+
+              if target>=0:
+                  var pos=targets[target]
+                  quest.text="Кристаллы: %d / 3\nДо цели: %d м\nЦель: X %d   Z %d\nТы: X %d   Z %d" % [
+                      count,int(nearest),
+                      pos.x,pos.y,
+                      int(player.position.x),
+                      int(player.position.z)
+                  ]
+
+          func save_game():
+              if not loaded:
+                  return
+
+              var file=FileAccess.open("user://aether.save",FileAccess.WRITE)
+
+              if file:
+                  file.store_var({
+                      "position":player.position,
+                      "yaw":yaw,
+                      "pitch":pitch,
+                      "edits":world.edits,
+                      "collected":collected
+                  })
+                  file.close()
+
+          func load_game():
+              if not FileAccess.file_exists("user://aether.save"):
+                  return
+
+              var file=FileAccess.open("user://aether.save",FileAccess.READ)
+
+              if file:
+                  var data=file.get_var()
+                  file.close()
+
+                  if data is Dictionary:
+                      player.position=data.get("position",player.position)
+                      yaw=data.get("yaw",0.0)
+                      pitch=data.get("pitch",-0.12)
+                      world.edits=data.get("edits",{})
+                      collected=data.get("collected",collected)
+
+          func _notification(what):
+              if what==NOTIFICATION_APPLICATION_PAUSED:
+                  save_game()
+
+              if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+                  if playing:
+                      return_menu()
+                  else:
+                      save_game()
+                      get_tree().quit()
+
+          func _process(dt):
+              clock+=dt
+              save_timer+=dt
+
+              if save_timer>12.0:
+                  save_timer=0.0
+                  save_game()
+
+              world.update_world(player.position)
+
+              water.position.x=player.position.x
+              water.position.z=player.position.z
+
+              for crystal in crystals:
+                  crystal.rotation.y+=dt*1.4
+
+              if not playing:
+                  var a=clock*0.055
+                  var focus=player.position+Vector3(0,2,0)
+
+                  menu_camera.position=focus+Vector3(
+                      sin(a)*19,
+                      12.0+sin(clock*0.3)*1.6,
+                      cos(a)*19
+                  )
+
+                  menu_camera.look_at(focus,Vector3.UP)
+              else:
+                  update_quest()
+
+              if message_timer>0:
+                  message_timer-=dt
+                  message.visible=true
+
+                  var s=get_viewport().get_visible_rect().size
+                  message.position=Vector2(0,s.y*0.74)
+                  message.size=Vector2(s.x,75)
+
+                  if not playing:
+                      message.position.y=s.y-83
+
+              else:
+                  message.visible=false
+          EOF
+
+      - name: Validate and import Godot project
+        shell: bash
+        run: |
+          set -e
+          cd game
+
+          godot --headless --editor --import 2>&1 | tee ../import.log
+
+          godot --headless --path . \
+            --check-only --script res://World.gd
+
+          godot --headless --path . \
+            --check-only --script res://Main.gd
+
+      - name: Test game startup
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd game
+
+          godot --headless --path . --quit-after 4 \
+            2>&1 | tee ../startup.log
+
+          if grep -qE 'SCRIPT ERROR|Parse Error|Failed to load script' ../startup.log; then
+            echo "Game startup validation failed."
+            exit 1
+          fi
+
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd game
+
+          godot --headless --export-debug \
+            "Android" ../output/Aether.apk \
+            2>&1 | tee ../export.log
+
+          test -s ../output/Aether.apk
+          ls -lh ../output/Aether.apk
+
+      - name: Download your game
+        uses: actions/upload-artifact@v4
+        with:
+          name: AETHER-Android-Alpha-0.1
+          path: output/Aether.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Save source and diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AETHER-Source-and-Logs
+          path: |
+            game/project.godot
+            game/*.gd
+            game/*.tscn
+            game/*.gdshader
+            game/export_presets.cfg
+            *.log
+          retention-days: 7
+          if-no-files-found: ignore
