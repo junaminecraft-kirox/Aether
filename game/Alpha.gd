@@ -892,3 +892,10 @@ func _process(dt):
                 apply_damage(1)
 
     overlay.queue_redraw()
+
+    @onready var settings_module = install_settings_module()
+
+func install_settings_module():
+    var module = preload("res://Settings.gd").new()
+    call_deferred("add_child", module)
+    return module
