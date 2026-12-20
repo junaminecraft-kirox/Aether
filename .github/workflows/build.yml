@@ -1218,7 +1218,7 @@ jobs:
                   message.visible=false
           EOF
 
-      -       - name: Validate and import Godot project
+      - name: Validate and import Godot project
         shell: bash
         run: |
           set -e
