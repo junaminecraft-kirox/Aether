@@ -1706,6 +1706,39 @@ jobs:
           print("AETHER Nature Update installed")
           PY
 
+          echo "Installing AETHER Combat Update 0.3"
+
+          for f in ../*.png; do
+            if [ -f "$f" ]; then
+              cp "$f" .
+            fi
+          done
+
+          test -f Hand.gd
+          test -f Alpha.gd
+
+          echo "Checking weapon textures..."
+
+          for f in wood_sword stone_sword iron_sword silver_sword diamond_sword kotanium_sword bloodfang; do
+            if [ -f "$f.png" ]; then
+              echo "OK: $f.png"
+            else
+              echo "WARNING: missing $f.png"
+            fi
+          done
+
+          sed -i 's|loaded=true|loaded=true; add_child(preload("res://Alpha.gd").new())|' Main.gd
+
+          sed -i 's|ALPHA 0.2|ALPHA 0.3|g' Main.gd
+          sed -i 's|ALPHA 0.1|ALPHA 0.3|g' Main.gd
+
+          sed -i 's|AETHER 0.2|AETHER 0.3|g' project.godot
+          sed -i 's|AETHER 0.2|AETHER 0.3|g' export_presets.cfg
+          sed -i 's|version/code=2|version/code=3|g' export_presets.cfg
+          sed -i 's|version/name="0.2"|version/name="0.3"|g' export_presets.cfg
+          sed -i 's|com.aether.naturealpha|com.aether.combatalpha|g' export_presets.cfg
+
+          echo "Combat Update installed"
           echo "Checking World.gd..."
           nl -ba World.gd | sed -n '215,245p'
 
