@@ -1743,3 +1743,99 @@ print("OK: Survival state saving connected")
 print("===================================")
 print("SURVIVAL SYSTEM UPDATE COMPLETE")
 print("===================================")
+
+# ==========================================
+# AETHER 0.4 - ELDORA CASTLE
+# ==========================================
+
+from pathlib import Path
+import subprocess
+import sys
+import re
+
+print("Installing Eldora Castle...")
+
+castle_generator = Path("../Castle.py")
+
+if not castle_generator.exists():
+    raise RuntimeError("Castle.py missing from repository root")
+
+subprocess.run(
+    [sys.executable, str(castle_generator)],
+    check=True
+)
+
+if not Path("Castle.gd").exists():
+    raise RuntimeError("Castle blueprint generation failed")
+
+world_path = Path("World.gd")
+world = world_path.read_text(encoding="utf-8")
+
+castle_pattern = (
+    r"(?m)^([ \t]*)return\s+"
+    r"Forest04\.generate\(\s*self\s*,\s*"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*,\s*"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*\)"
+)
+
+def install_castle(match):
+    indent = match.group(1)
+    key = match.group(2)
+    data = match.group(3)
+
+    return (
+        indent
+        + "var castle_data04 = Forest04.generate(self, "
+        + key + ", " + data + ")\n"
+        + indent
+        + 'return preload("res://Castle.gd").generate(self, '
+        + key + ", castle_data04)"
+    )
+
+world, castle_count = re.subn(
+    castle_pattern,
+    install_castle,
+    world,
+    count=1
+)
+
+if castle_count != 1:
+    raise RuntimeError(
+        "Cannot find Forest04.generate in World.gd"
+    )
+
+world_path.write_text(world, encoding="utf-8")
+
+print("Eldora terrain integration: OK")
+
+# Detect the exact Survival.gd error if it still exists.
+
+godot_binary = Path.home() / "godot" / "godot"
+
+if godot_binary.exists():
+    for script_name in ("Survival.gd", "Castle.gd"):
+        print("Checking script:", script_name, flush=True)
+
+        result = subprocess.run(
+            [
+                str(godot_binary),
+                "--headless",
+                "--path",
+                ".",
+                "--check-only",
+                "--script",
+                "res://" + script_name
+            ],
+            capture_output=True,
+            text=True
+        )
+
+        print(result.stdout, flush=True)
+        print(result.stderr, flush=True)
+
+        if result.returncode != 0:
+            raise RuntimeError(
+                "Direct Godot check failed: " + script_name
+            )
+
+print("AETHER ELDORA UPDATE INSTALLED")
