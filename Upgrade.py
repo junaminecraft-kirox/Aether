@@ -195,3 +195,161 @@ print("OK: Android package updated")
 print("===================================")
 print("AETHER 0.4 OPTIMIZATION COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - FIRST PERSON UPDATE")
+print("===================================")
+
+hand_path = Path("Hand.gd")
+alpha_path = Path("Alpha.gd")
+
+hand = hand_path.read_text(
+    encoding="utf-8"
+)
+
+alpha = alpha_path.read_text(
+    encoding="utf-8"
+)
+
+if not Path("Hotbar.gd").exists():
+    raise RuntimeError(
+        "Hotbar.gd was not found"
+    )
+
+
+def install_sword_transform(source):
+    pattern = (
+        r"(?m)^([ \t]*)"
+        r"([A-Za-z_][A-Za-z0-9_]*)"
+        r"\.rotation_degrees\s*=\s*"
+        r"Vector3\(\s*-9(?:\.0)?\s*,"
+        r"\s*-15(?:\.0)?\s*,"
+        r"\s*61(?:\.0)?\s*\)"
+    )
+
+    def transform(match):
+        indent = match.group(1)
+        model = match.group(2)
+
+        return (
+            indent
+            + model
+            + ".rotation_degrees = "
+            + "Vector3(-12, -24, 36)\n"
+            + indent
+            + model
+            + ".scale = Vector3(1.38, 1.38, 1.55)"
+        )
+
+    result, changes = re.subn(
+        pattern,
+        transform,
+        source,
+        count=1
+    )
+
+    if changes != 1:
+        raise RuntimeError(
+            "Sword rotation not found in Hand.gd"
+        )
+
+    return result
+
+
+hand = install_sword_transform(hand)
+
+print("OK: Sword scale increased by 38 percent")
+print("OK: New first person sword angle")
+
+
+def install_hand_offset(source):
+    pattern = (
+        r"(?m)^([ \t]*)"
+        r"pivot\.position[ \t]*=[ \t]*"
+        r"Vector3\("
+    )
+
+    def transform(match):
+        indent = match.group(1)
+
+        return (
+            indent
+            + "var weapon_offset = "
+            + "Vector3(0.072, -0.025, 0.0) "
+            + "if current_sword >= 0 "
+            + "else Vector3.ZERO\n"
+            + indent
+            + "pivot.position = weapon_offset + Vector3("
+        )
+
+    result, changes = re.subn(
+        pattern,
+        transform,
+        source,
+        count=1
+    )
+
+    if changes != 1:
+        raise RuntimeError(
+            "Hand pivot position not found"
+        )
+
+    return result
+
+
+hand = install_hand_offset(hand)
+
+print("OK: Sword hand position corrected")
+
+
+def install_hotbar(source):
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r"game[ \t]*=[ \t]*"
+        r"get_parent\(\)[^\n]*"
+    )
+
+    def connect_hotbar(match):
+        indent = match.group(1)
+
+        return (
+            match.group(0)
+            + "\n"
+            + indent
+            + 'call_deferred("add_child", '
+            + 'preload("res://Hotbar.gd").new())'
+        )
+
+    result, changes = re.subn(
+        pattern,
+        connect_hotbar,
+        source,
+        count=1
+    )
+
+    if changes != 1:
+        raise RuntimeError(
+            "Cannot attach Hotbar.gd to Alpha.gd"
+        )
+
+    return result
+
+
+alpha = install_hotbar(alpha)
+
+print("OK: Nine slot hotbar connected")
+
+hand_path.write_text(
+    hand,
+    encoding="utf-8"
+)
+
+alpha_path.write_text(
+    alpha,
+    encoding="utf-8"
+)
+
+print("===================================")
+print("FIRST PERSON UPDATE INSTALLED")
+print("HOTBAR UPDATE INSTALLED")
+print("===================================")
