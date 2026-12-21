@@ -1406,3 +1406,223 @@ print("OK: New log ring textures")
 print("===================================")
 print("FOREST UPDATE COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - GAME MODES AND WATER FIX")
+print("===================================")
+
+if not Path("GameModes.gd").exists():
+    raise RuntimeError(
+        "GameModes.gd was not found"
+    )
+
+alpha_path = Path("Alpha.gd")
+main_path = Path("Main.gd")
+
+alpha = alpha_path.read_text(
+    encoding="utf-8"
+)
+
+main = main_path.read_text(
+    encoding="utf-8"
+)
+
+
+def install_game_modes(source):
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r'call_deferred\("add_child", '
+        r'preload\("res://Atmosphere\.gd"\)'
+        r'\.new\(\)\)'
+    )
+
+    def add_module(match):
+        indent = match.group(1)
+
+        return (
+            match.group(0)
+            + "\n"
+            + indent
+            + 'call_deferred("add_child", '
+            + 'preload("res://GameModes.gd").new())'
+        )
+
+    result, count = re.subn(
+        pattern,
+        add_module,
+        source,
+        count=1
+    )
+
+    if count != 1:
+        raise RuntimeError(
+            "Cannot attach GameModes.gd"
+        )
+
+    return result
+
+
+alpha = install_game_modes(alpha)
+
+print("OK: Game mode selection installed")
+
+
+def install_flight_physics(source):
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r"player\.move_and_slide\(\)[ \t]*$"
+    )
+
+    def patch_movement(match):
+        indent = match.group(1)
+
+        if "\t" in indent:
+            inner = indent + "\t"
+        else:
+            inner = indent + "    "
+
+        return (
+            indent
+            + 'var modes04 = get_meta('
+            + '"aether_game_modes", null)\n'
+            + indent
+            + "if is_instance_valid(modes04) "
+            + "and modes04.is_flying():\n"
+            + inner
+            + "player.velocity = "
+            + "modes04.flight_velocity()\n"
+            + indent
+            + "player.move_and_slide()"
+        )
+
+    result, count = re.subn(
+        pattern,
+        patch_movement,
+        source,
+        count=1
+    )
+
+    if count != 1:
+        print("MOVEMENT DEBUG:")
+
+        for line in source.splitlines():
+            if "move_and_slide" in line:
+                print(repr(line))
+
+        raise RuntimeError(
+            "Cannot locate player movement"
+        )
+
+    return result
+
+
+main = install_flight_physics(main)
+
+alpha_path.write_text(
+    alpha,
+    encoding="utf-8"
+)
+
+main_path.write_text(
+    main,
+    encoding="utf-8"
+)
+
+print("OK: Creative flying physics installed")
+print("OK: Mode saving installed")
+
+
+mobile_water_shader = """
+shader_type spatial;
+
+render_mode blend_mix,
+    cull_disabled,
+    diffuse_lambert,
+    specular_disabled;
+
+uniform vec3 water_color :
+    source_color = vec3(0.075, 0.43, 0.56);
+
+uniform vec3 light_water_color :
+    source_color = vec3(0.12, 0.56, 0.64);
+
+varying vec3 world_position;
+
+void vertex() {
+    vec3 world = (
+        MODEL_MATRIX * vec4(VERTEX, 1.0)
+    ).xyz;
+
+    float wave_a = sin(
+        world.x * 0.55
+        + TIME * 0.82
+    ) * 0.032;
+
+    float wave_b = cos(
+        world.z * 0.61
+        + TIME * 0.65
+    ) * 0.026;
+
+    float wave_c = sin(
+        world.x * 0.27
+        + world.z * 0.38
+        + TIME * 0.48
+    ) * 0.019;
+
+    VERTEX.y += (
+        wave_a + wave_b + wave_c
+    );
+
+    world_position = (
+        MODEL_MATRIX * vec4(VERTEX, 1.0)
+    ).xyz;
+
+    NORMAL = vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+    float ripple_a = sin(
+        world_position.x * 0.72
+        + world_position.z * 0.48
+        + TIME * 0.65
+    );
+
+    float ripple_b = cos(
+        world_position.z * 0.81
+        - world_position.x * 0.38
+        + TIME * 0.52
+    );
+
+    float variation = (
+        ripple_a * 0.10
+        + ripple_b * 0.08
+        + 0.38
+    );
+
+    vec3 color = mix(
+        water_color,
+        light_water_color,
+        clamp(variation, 0.0, 1.0)
+    );
+
+    ALBEDO = color;
+
+    ROUGHNESS = 0.86;
+    SPECULAR = 0.0;
+
+    ALPHA = 0.69;
+}
+"""
+
+Path("Water.gdshader").write_text(
+    mobile_water_shader,
+    encoding="utf-8"
+)
+
+print("OK: Mobile water shader installed")
+print("OK: Depth sampling removed")
+print("OK: Specular highlights disabled")
+
+print("===================================")
+print("GAME MODES UPDATE COMPLETE")
+print("===================================")
