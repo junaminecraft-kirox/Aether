@@ -1149,3 +1149,260 @@ print("OK: Wind animation installed")
 print("===================================")
 print("NATURE UPDATE II COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - FOREST UPDATE")
+print("===================================")
+
+forest_path = Path("Forest.gd")
+
+if not forest_path.exists():
+    raise RuntimeError(
+        "Forest.gd was not found"
+    )
+
+world_path = Path("World.gd")
+
+world = world_path.read_text(
+    encoding="utf-8"
+)
+
+world = replace_function_name(
+    world,
+    "create_data",
+    "create_base_terrain"
+)
+
+forest_extension = """
+
+const Forest04 = preload("res://Forest.gd")
+
+
+func create_data(
+    key: Vector2i
+) -> PackedByteArray:
+
+    var result = create_base_terrain(key)
+
+    return Forest04.generate(
+        self,
+        key,
+        result
+    )
+
+"""
+
+world += forest_extension
+
+print("OK: Forest generator connected")
+
+
+atlas_pattern = (
+    r'preload\(\s*"res://NatureAtlas\.png"\s*\)'
+)
+
+world, atlas_count = re.subn(
+    atlas_pattern,
+    "Forest04.atlas()",
+    world,
+    count=1
+)
+
+if atlas_count != 1:
+    raise RuntimeError(
+        "NatureAtlas material not found"
+    )
+
+print("OK: Expanded forest atlas installed")
+
+
+def patch_forest_faces(source):
+    start = re.search(
+        r"(?m)^func[ \t]+add_face[ \t]*\(",
+        source
+    )
+
+    if start is None:
+        raise RuntimeError(
+            "add_face function not found"
+        )
+
+    tail = source[start.start():]
+
+    next_function = re.search(
+        r"(?m)^func[ \t]+",
+        tail[1:]
+    )
+
+    if next_function:
+        end = (
+            start.start()
+            + 1
+            + next_function.start()
+        )
+    else:
+        end = len(source)
+
+    before = source[:start.start()]
+    body = source[start.start():end]
+    after = source[end:]
+
+    header = re.search(
+        r"(?s)^func\s+add_face\s*\("
+        r"(.*?)\)\s*(?:->\s*\w+\s*)?:",
+        body
+    )
+
+    if header is None:
+        print(body[:2500])
+
+        raise RuntimeError(
+            "Unable to parse add_face header"
+        )
+
+    arguments = header.group(1).split(",")
+
+    if len(arguments) < 4:
+        raise RuntimeError(
+            "Unexpected add_face arguments"
+        )
+
+    block_name = (
+        arguments[3]
+        .split(":")[0]
+        .strip()
+    )
+
+    if not re.fullmatch(
+        r"[A-Za-z_][A-Za-z0-9_]*",
+        block_name
+    ):
+        raise RuntimeError(
+            "Unexpected block argument"
+        )
+
+    remaining = body[header.end():]
+
+    indentation = re.search(
+        r"(?m)^([ \t]+)\S",
+        remaining
+    )
+
+    if indentation is None:
+        raise RuntimeError(
+            "Cannot determine add_face indentation"
+        )
+
+    indent = indentation.group(1)
+
+    inserted = (
+        "\n"
+        + indent
+        + "var forest_block_id = int("
+        + block_name
+        + ")\n"
+        + indent
+        + block_name
+        + " = Forest04.original_block("
+        + block_name
+        + ")"
+    )
+
+    body = (
+        body[:header.end()]
+        + inserted
+        + body[header.end():]
+    )
+
+    uv_pattern = (
+        r"(?m)^([ \t]*)"
+        r"([A-Za-z_][A-Za-z0-9_]*)"
+        r"\.set_uv\((.+)\)[ \t]*$"
+    )
+
+    def replace_uv(match):
+        indent = match.group(1)
+        surface = match.group(2)
+        expression = match.group(3)
+
+        return (
+            indent
+            + surface
+            + ".set_uv(Forest04.forest_uv("
+            + expression
+            + ", forest_block_id))"
+        )
+
+    body, uv_count = re.subn(
+        uv_pattern,
+        replace_uv,
+        body
+    )
+
+    if uv_count == 0:
+        print("ADD FACE DEBUG:")
+        print(body[:3500])
+
+        raise RuntimeError(
+            "Cannot find UV assignment in add_face"
+        )
+
+    print(
+        "OK: Forest UV assignments:",
+        uv_count
+    )
+
+    return before + body + after
+
+
+world = patch_forest_faces(world)
+
+
+def protect_color_indices(source):
+    pattern = (
+        r"\bcolors\["
+        r"([A-Za-z_][A-Za-z0-9_]*)"
+        r"\]"
+    )
+
+    def remap(match):
+        variable = match.group(1)
+
+        return (
+            "colors[Forest04.original_block("
+            + variable
+            + ")]"
+        )
+
+    result, count = re.subn(
+        pattern,
+        remap,
+        source
+    )
+
+    print(
+        "OK: Protected block color indices:",
+        count
+    )
+
+    return result
+
+
+world = protect_color_indices(world)
+
+world_path.write_text(
+    world,
+    encoding="utf-8"
+)
+
+print("OK: Oak tree generation")
+print("OK: Birch tree generation")
+print("OK: Spruce tree generation")
+print("OK: Forest biome variation")
+print("OK: New bark textures")
+print("OK: New leaves textures")
+print("OK: New log ring textures")
+
+print("===================================")
+print("FOREST UPDATE COMPLETE")
+print("===================================")
