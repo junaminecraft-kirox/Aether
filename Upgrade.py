@@ -779,3 +779,373 @@ print("OK: Cloud visibility control")
 print("===================================")
 print("CUSTOM ITEM TRANSFORM COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - NATURE UPDATE II")
+print("===================================")
+
+nature_path = Path("Nature.gd")
+
+if not nature_path.exists():
+    raise RuntimeError(
+        "Nature.gd was not found"
+    )
+
+world_path = Path("World.gd")
+settings_path = Path("Settings.gd")
+water_path = Path("Water.gdshader")
+
+world = world_path.read_text(
+    encoding="utf-8"
+)
+
+settings = settings_path.read_text(
+    encoding="utf-8"
+)
+
+
+def patch_nature_generation(source):
+    start = re.search(
+        r"(?m)^func[ \t]+build[ \t]*\(",
+        source
+    )
+
+    if start is None:
+        raise RuntimeError(
+            "World build function not found"
+        )
+
+    tail = source[start.start():]
+
+    next_function = re.search(
+        r"(?m)^func[ \t]+",
+        tail[1:]
+    )
+
+    if next_function:
+        end = (
+            start.start()
+            + 1
+            + next_function.start()
+        )
+    else:
+        end = len(source)
+
+    before = source[:start.start()]
+    body = source[start.start():end]
+    after = source[end:]
+
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r"var[ \t]+"
+        r"([A-Za-z_][A-Za-z0-9_]*)"
+        r"[^=\n]*=[ \t]*"
+        r"create_data\([ \t]*"
+        r"([A-Za-z_][A-Za-z0-9_]*)"
+        r"[ \t]*\)[ \t]*$"
+    )
+
+    def inject(match):
+        indent = match.group(1)
+        data_name = match.group(2)
+        key_name = match.group(3)
+
+        return (
+            match.group(0)
+            + "\n"
+            + indent
+            + 'call_deferred('
+            + '"aether_decorate_chunk", '
+            + key_name
+            + ", "
+            + data_name
+            + ")"
+        )
+
+    body, count = re.subn(
+        pattern,
+        inject,
+        body,
+        count=1
+    )
+
+    if count != 1:
+        print("WORLD BUILD DEBUG:")
+        print(body[:2000])
+
+        raise RuntimeError(
+            "Cannot locate create_data inside build"
+        )
+
+    return before + body + after
+
+
+world = patch_nature_generation(world)
+
+nature_extension = """
+
+const AetherNature = preload("res://Nature.gd")
+
+
+func aether_decorate_chunk(
+    key: Vector2i,
+    data: PackedByteArray
+):
+    if not is_inside_tree():
+        return
+
+    if not chunks.has(key):
+        return
+
+    AetherNature.decorate(
+        self,
+        key,
+        data
+    )
+
+"""
+
+world += nature_extension
+
+world_path.write_text(
+    world,
+    encoding="utf-8"
+)
+
+print("OK: Plant generation connected")
+
+
+settings = replace_checked(
+    settings,
+    '"clouds_enabled": true,',
+    '"clouds_enabled": true,\n'
+    '    "vegetation_enabled": true,',
+    "Vegetation settings default"
+)
+
+vegetation_option = '''add_toggle(
+        "Трава и цветы",
+        "vegetation_enabled"
+    )
+
+    '''
+
+settings = replace_checked(
+    settings,
+    'add_section("УПРАВЛЕНИЕ")',
+    vegetation_option
+    + 'add_section("УПРАВЛЕНИЕ")',
+    "Vegetation switch"
+)
+
+vegetation_extension = """
+
+func apply_vegetation_settings():
+    if not is_instance_valid(game):
+        return
+
+    if not is_instance_valid(game.world):
+        return
+
+    var enabled = bool(
+        values.get("vegetation_enabled", true)
+    )
+
+    game.world.set_meta(
+        "vegetation_enabled",
+        enabled
+    )
+
+    for plant in get_tree().get_nodes_in_group(
+        "aether_vegetation"
+    ):
+        if is_instance_valid(plant):
+            plant.visible = enabled
+
+"""
+
+settings += vegetation_extension
+
+settings = replace_checked(
+    settings,
+    "func apply_settings():",
+    "func apply_settings():\n"
+    "    apply_vegetation_settings()",
+    "Vegetation settings application"
+)
+
+settings_path.write_text(
+    settings,
+    encoding="utf-8"
+)
+
+print("OK: Vegetation settings installed")
+
+
+water_shader = """
+shader_type spatial;
+
+render_mode blend_mix, cull_disabled,
+    diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D depth_texture :
+    hint_depth_texture,
+    repeat_disable,
+    filter_nearest;
+
+uniform vec3 shallow_color :
+    source_color = vec3(0.16, 0.64, 0.69);
+
+uniform vec3 deep_color :
+    source_color = vec3(0.025, 0.24, 0.40);
+
+varying vec3 world_position;
+varying float wave_height;
+
+void vertex() {
+    vec3 world = (
+        MODEL_MATRIX * vec4(VERTEX, 1.0)
+    ).xyz;
+
+    float wave_a = sin(
+        world.x * 0.62 + TIME * 0.92
+    ) * 0.044;
+
+    float wave_b = cos(
+        world.z * 0.75 + TIME * 0.71
+    ) * 0.032;
+
+    float wave_c = sin(
+        world.x * 0.34
+        + world.z * 0.46
+        + TIME * 0.55
+    ) * 0.027;
+
+    wave_height = wave_a + wave_b + wave_c;
+
+    VERTEX.y += wave_height;
+
+    world_position = (
+        MODEL_MATRIX * vec4(VERTEX, 1.0)
+    ).xyz;
+
+    float dx = (
+        cos(world.x * 0.62 + TIME * 0.92)
+        * 0.027
+    );
+
+    float dz = (
+        -sin(world.z * 0.75 + TIME * 0.71)
+        * 0.024
+    );
+
+    NORMAL = normalize(
+        vec3(-dx, 1.0, -dz)
+    );
+}
+
+void fragment() {
+    float raw_depth = textureLod(
+        depth_texture,
+        SCREEN_UV,
+        0.0
+    ).r;
+
+    vec3 ndc = vec3(
+        SCREEN_UV * 2.0 - 1.0,
+        raw_depth
+    );
+
+    vec4 scene_position = (
+        INV_PROJECTION_MATRIX
+        * vec4(ndc, 1.0)
+    );
+
+    scene_position.xyz /= max(
+        scene_position.w,
+        0.00001
+    );
+
+    float water_depth = max(
+        0.0,
+        VERTEX.z - scene_position.z
+    );
+
+    float depth_factor = 1.0 - exp(
+        -water_depth * 0.29
+    );
+
+    vec3 water_color = mix(
+        shallow_color,
+        deep_color,
+        depth_factor
+    );
+
+    float ripple_a = sin(
+        world_position.x * 2.25
+        + world_position.z * 1.35
+        + TIME * 1.05
+    );
+
+    float ripple_b = cos(
+        world_position.z * 2.7
+        - world_position.x * 0.85
+        + TIME * 0.78
+    );
+
+    float ripple = (
+        ripple_a * ripple_b
+    ) * 0.016;
+
+    float fresnel = pow(
+        1.0 - clamp(
+            abs(dot(
+                normalize(NORMAL),
+                normalize(VIEW)
+            )),
+            0.0,
+            1.0
+        ),
+        3.0
+    );
+
+    water_color += vec3(
+        0.016,
+        0.038,
+        0.048
+    ) * fresnel;
+
+    water_color += vec3(
+        0.3,
+        0.7,
+        1.0
+    ) * ripple;
+
+    ALBEDO = max(
+        water_color,
+        vec3(0.0)
+    );
+
+    ROUGHNESS = 0.32;
+    SPECULAR = 0.31;
+
+    ALPHA = mix(
+        0.48,
+        0.88,
+        depth_factor
+    );
+}
+"""
+
+water_path.write_text(
+    water_shader,
+    encoding="utf-8"
+)
+
+print("OK: New water shader installed")
+print("OK: Water depth coloring installed")
+print("OK: Wind animation installed")
+
+print("===================================")
+print("NATURE UPDATE II COMPLETE")
+print("===================================")
