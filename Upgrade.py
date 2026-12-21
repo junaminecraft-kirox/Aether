@@ -511,3 +511,271 @@ print("OK: Compact coordinate HUD installed")
 print("===================================")
 print("ATMOSPHERE UPDATE COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - CUSTOM ITEM TRANSFORM")
+print("===================================")
+
+settings_path = Path("Settings.gd")
+hand_path = Path("Hand.gd")
+
+settings = settings_path.read_text(
+    encoding="utf-8"
+)
+
+hand = hand_path.read_text(
+    encoding="utf-8"
+)
+
+
+def replace_checked(source, old, new, label):
+    if old not in source:
+        raise RuntimeError(
+            "Cannot find: " + label
+        )
+
+    return source.replace(
+        old,
+        new,
+        1
+    )
+
+
+hand = replace_checked(
+    hand,
+    "Vector3(-12, -24, 36)",
+    "Vector3(-12, -24, 10)",
+    "Sword rotation"
+)
+
+print("OK: Diagonal sword angle installed")
+
+extra_defaults = '''"weapon_size": 100,
+    "weapon_angle": 10,
+    "weapon_x": 0,
+    "weapon_y": 0,
+    "weapon_depth": 0,
+    "show_hand": true,
+    "clouds_enabled": true,
+    '''
+
+settings = replace_checked(
+    settings,
+    '"distance": 5,',
+    extra_defaults + '"distance": 5,',
+    "Settings defaults"
+)
+
+new_options = '''add_section("РУКА И ОРУЖИЕ")
+
+    add_toggle(
+        "Показывать руку и предмет",
+        "show_hand"
+    )
+
+    add_slider(
+        "Размер меча",
+        "weapon_size",
+        60, 160, 5,
+        "%"
+    )
+
+    add_slider(
+        "Наклон меча",
+        "weapon_angle",
+        -30, 70, 1,
+        "°"
+    )
+
+    add_slider(
+        "Положение по горизонтали",
+        "weapon_x",
+        -100, 100, 2,
+        ""
+    )
+
+    add_slider(
+        "Положение по вертикали",
+        "weapon_y",
+        -100, 100, 2,
+        ""
+    )
+
+    add_slider(
+        "Отдаление оружия",
+        "weapon_depth",
+        -50, 50, 2,
+        ""
+    )
+
+    add_section("ОКРУЖАЮЩИЙ МИР")
+
+    add_toggle(
+        "Объёмные облака",
+        "clouds_enabled"
+    )
+
+    '''
+
+settings = replace_checked(
+    settings,
+    'add_section("УПРАВЛЕНИЕ")',
+    new_options + 'add_section("УПРАВЛЕНИЕ")',
+    "Settings options"
+)
+
+print("OK: Weapon settings installed")
+
+
+hand_variables = """
+
+var custom_weapon_size = 1.0
+var custom_weapon_angle = 10.0
+var custom_weapon_offset = Vector3.ZERO
+var custom_hand_visible = true
+
+
+func configure_weapon(
+    size_value: float,
+    angle_value: float,
+    offset_value: Vector3,
+    visible_value: bool
+):
+    custom_weapon_size = size_value
+    custom_weapon_angle = angle_value
+    custom_weapon_offset = offset_value
+    custom_hand_visible = visible_value
+
+    for id in sword_models:
+        var model = sword_models[id]
+
+        if not is_instance_valid(model):
+            continue
+
+        model.rotation_degrees = Vector3(
+            -12.0,
+            -24.0,
+            custom_weapon_angle
+        )
+
+        model.scale = Vector3(
+            1.38,
+            1.38,
+            1.55
+        ) * custom_weapon_size
+
+"""
+
+hand += hand_variables
+
+hand = replace_checked(
+    hand,
+    "pivot.position = weapon_offset + Vector3(",
+    "pivot.position = weapon_offset + "
+    "(custom_weapon_offset if current_sword >= 0 "
+    "else Vector3.ZERO) + Vector3(",
+    "Custom weapon position"
+)
+
+visibility_pattern = (
+    r"(?m)^([ \t]*)visible[ \t]*=[ \t]*"
+    r"game\.playing[ \t]*$"
+)
+
+hand, visibility_count = re.subn(
+    visibility_pattern,
+    r"\1visible = game.playing and custom_hand_visible",
+    hand
+)
+
+if visibility_count == 0:
+    print("WARNING: Hand visibility line not found")
+
+print("OK: Custom weapon transform implemented")
+
+settings_extension = """
+
+var custom_atmosphere = null
+var custom_ready = false
+
+
+func apply_custom_settings():
+    if not is_instance_valid(combat):
+        return
+
+    if not is_instance_valid(combat.hand):
+        return
+
+    var size_value = (
+        float(values.get("weapon_size", 100)) / 100.0
+    )
+
+    var angle_value = float(
+        values.get("weapon_angle", 10)
+    )
+
+    var offset = Vector3(
+        float(values.get("weapon_x", 0)) * 0.001,
+        float(values.get("weapon_y", 0)) * 0.001,
+        -float(values.get("weapon_depth", 0)) * 0.001
+    )
+
+    combat.hand.configure_weapon(
+        size_value,
+        angle_value,
+        offset,
+        bool(values.get("show_hand", true))
+    )
+
+    if not is_instance_valid(custom_atmosphere):
+        for child in combat.get_children():
+            if child.has_method("update_clouds"):
+                custom_atmosphere = child
+                break
+
+    if is_instance_valid(custom_atmosphere):
+        if is_instance_valid(custom_atmosphere.cloud_root):
+            custom_atmosphere.cloud_root.visible = bool(
+                values.get("clouds_enabled", true)
+            )
+
+            custom_ready = true
+
+"""
+
+settings += settings_extension
+
+settings = replace_checked(
+    settings,
+    "func apply_settings():",
+    "func apply_settings():\n"
+    "    apply_custom_settings()",
+    "Settings application"
+)
+
+settings = replace_checked(
+    settings,
+    "func _process(delta):",
+    "func _process(delta):\n"
+    "    if not custom_ready:\n"
+    "        apply_custom_settings()\n",
+    "Settings startup"
+)
+
+settings_path.write_text(
+    settings,
+    encoding="utf-8"
+)
+
+hand_path.write_text(
+    hand,
+    encoding="utf-8"
+)
+
+print("OK: Adjustable sword size")
+print("OK: Adjustable sword angle")
+print("OK: Adjustable sword position")
+print("OK: Cloud visibility control")
+print("===================================")
+print("CUSTOM ITEM TRANSFORM COMPLETE")
+print("===================================")
