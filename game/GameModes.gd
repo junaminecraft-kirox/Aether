@@ -1,5 +1,7 @@
 extends Node
 
+const Controls = preload("res://Controls.gd")
+
 const SAVE_PATH = "user://aether_mode_04.cfg"
 
 var game
@@ -240,28 +242,19 @@ func is_flying() -> bool:
 func flight_position() -> Vector2:
     var s = get_viewport().get_visible_rect().size
 
-    return Vector2(
-        70.0,
-        s.y - 349.0
-    )
+    return Controls.pos("fly", s)
 
 
 func down_position() -> Vector2:
     var s = get_viewport().get_visible_rect().size
 
-    return Vector2(
-        164.0,
-        s.y - 349.0
-    )
+    return Controls.pos("down", s)
 
 
 func jump_position() -> Vector2:
     var s = get_viewport().get_visible_rect().size
 
-    return Vector2(
-        s.x - 85.0,
-        s.y - 182.0
-    )
+    return Controls.pos("jump", s)
 
 
 func draw_button(
@@ -396,10 +389,16 @@ func draw_flight_interface():
     if not creative:
         return
 
+    var s = get_viewport().get_visible_rect().size
+
+    Controls.begin_draw(canvas, "fly", s)
     draw_flight_icon()
+    Controls.end_draw(canvas)
 
     if flying:
+        Controls.begin_draw(canvas, "down", s)
         draw_down_icon()
+        Controls.end_draw(canvas)
 
 
 func clear_flight_input():
@@ -540,9 +539,9 @@ func _input(event):
 
     var point = event.position
 
-    if point.distance_to(
-        flight_position()
-    ) <= 39.0:
+    if Controls.hit(
+        "fly", point, get_viewport().get_visible_rect().size
+    ):
         toggle_flight()
 
         flight_button_id = event.index
@@ -552,9 +551,9 @@ func _input(event):
         return
 
     if flying:
-        if point.distance_to(
-            down_position()
-        ) <= 39.0:
+        if Controls.hit(
+            "down", point, get_viewport().get_visible_rect().size
+        ):
             descend = true
             descend_id = event.index
 
@@ -562,9 +561,9 @@ func _input(event):
 
             return
 
-    if point.distance_to(
-        jump_position()
-    ) <= 52.0:
+    if Controls.hit(
+        "jump", point, get_viewport().get_visible_rect().size
+    ):
 
         var now = Time.get_ticks_msec()
 
@@ -610,6 +609,8 @@ func _process(_delta):
 
     if combat.equipment_open:
         clear_flight_input()
+
+    canvas.self_modulate.a = Controls.opacity
 
     if canvas.visible:
         canvas.queue_redraw()

@@ -1,5 +1,7 @@
 extends Node
 
+const Controls = preload("res://Controls.gd")
+
 const HandScript=preload("res://Hand.gd")
 
 const SWORD_NAMES=[
@@ -143,19 +145,12 @@ func screen_size()->Vector2:
 func equipment_button()->Rect2:
     var s=screen_size()
 
-    return Rect2(
-        s.x-227,18,
-        126,53
-    )
+    return Controls.rect("weapon",Vector2(126,53),s)
 
 func fire_button()->Rect2:
     var s=screen_size()
 
-    return Rect2(
-        s.x-130,
-        s.y-345,
-        92,87
-    )
+    return Controls.rect("fire",Vector2(92,87),s)
 
 func panel_rect()->Rect2:
     var s=screen_size()
@@ -258,7 +253,7 @@ func draw_overlay():
 
     draw_text(
         "ОРУЖИЕ",
-        equipment.position+Vector2(0,34),
+        equipment.position+Vector2(0,equipment.size.y*0.5+7),
         equipment.size.x,17,
         Color.WHITE
     )
@@ -286,14 +281,14 @@ func draw_overlay():
         if cooldown>0.0:
             draw_text(
                 str(ceili(cooldown))+" с",
-                r.position+Vector2(0,51),
+                r.position+Vector2(0,r.size.y*0.5+8),
                 r.size.x,22,
                 Color.WHITE
             )
         else:
             draw_text(
                 "ОГОНЬ",
-                r.position+Vector2(0,50),
+                r.position+Vector2(0,r.size.y*0.5+7),
                 r.size.x,18,
                 Color("ffd28a")
             )
@@ -571,11 +566,7 @@ func _input(event):
             hand.equip_block()
             return
 
-    var attack_pos=Vector2(
-        s.x-181,s.y-81
-    )
-
-    if p.distance_to(attack_pos)<55:
+    if Controls.hit("attack",p,s):
         hand.attack()
 
         if selected>=0:
@@ -587,11 +578,7 @@ func _input(event):
 
         return
 
-    var placement=Vector2(
-        s.x-78,s.y-81
-    )
-
-    if p.distance_to(placement)<55:
+    if Controls.hit("build",p,s):
         if selected>=0:
             get_viewport().set_input_as_handled()
 

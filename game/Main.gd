@@ -1,5 +1,7 @@
 extends Node3D
 
+const Controls = preload("res://Controls.gd")
+
 const WorldScript=preload("res://World.gd")
 
 var world
@@ -245,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.5   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.6   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -338,7 +340,7 @@ func notify(text:String,duration:float=3.0):
 
 func stick_center()->Vector2:
     var s=get_viewport().get_visible_rect().size
-    return Vector2(133,s.y-127)
+    return Controls.pos("stick",s)
 
 func hotbar_rect(i:int)->Rect2:
     var s=get_viewport().get_visible_rect().size
@@ -436,19 +438,19 @@ func _input(event):
         var p=event.position
 
         if event.pressed:
-            if p.distance_to(Vector2(s.x-53,50))<45:
+            if Controls.hit("pause",p,s):
                 return_menu()
                 return
 
-            if p.distance_to(Vector2(s.x-85,s.y-182))<55:
+            if Controls.hit("jump",p,s):
                 jump_request=true
                 return
 
-            if p.distance_to(Vector2(s.x-181,s.y-81))<55:
+            if Controls.hit("attack",p,s):
                 mine_request=true
                 return
 
-            if p.distance_to(Vector2(s.x-78,s.y-81))<55:
+            if Controls.hit("build",p,s):
                 place_request=true
                 return
 
@@ -458,10 +460,10 @@ func _input(event):
                     hud.queue_redraw()
                     return
 
-            if p.x<s.x*0.36 and p.y>s.y*0.38:
+            if Controls.stick_zone(p,s):
                 if stick_id==-1:
                     stick_id=event.index
-                    movement=((p-stick_center())/58.0).limit_length()
+                    movement=((p-stick_center())/(58.0*Controls.scale_of("stick"))).limit_length()
                     hud.queue_redraw()
                     return
 
@@ -480,7 +482,7 @@ func _input(event):
 
     if event is InputEventScreenDrag:
         if event.index==stick_id:
-            movement=((event.position-stick_center())/58.0).limit_length()
+            movement=((event.position-stick_center())/(58.0*Controls.scale_of("stick"))).limit_length()
             hud.queue_redraw()
 
         if event.index==look_id:

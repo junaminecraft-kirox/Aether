@@ -1,5 +1,7 @@
 extends Node
 
+const Controls = preload("res://Controls.gd")
+
 var game
 var combat
 
@@ -86,19 +88,13 @@ func screen_size() -> Vector2:
 func run_position() -> Vector2:
     var s = screen_size()
 
-    return Vector2(
-        70.0,
-        s.y - 259.0
-    )
+    return Controls.pos("run", s)
 
 
 func crouch_position() -> Vector2:
     var s = screen_size()
 
-    return Vector2(
-        164.0,
-        s.y - 259.0
-    )
+    return Controls.pos("crouch", s)
 
 
 func circle_button(
@@ -270,10 +266,7 @@ func draw_joystick():
 func draw_jump():
     var s = screen_size()
 
-    var c = Vector2(
-        s.x - 85.0,
-        s.y - 182.0
-    )
+    var c = Controls.pos("jump", s)
 
     circle_button(c, 43.0)
 
@@ -299,10 +292,7 @@ func draw_jump():
 func draw_attack():
     var s = screen_size()
 
-    var c = Vector2(
-        s.x - 181.0,
-        s.y - 81.0
-    )
+    var c = Controls.pos("attack", s)
 
     circle_button(
         c,
@@ -347,10 +337,7 @@ func draw_attack():
 func draw_build():
     var s = screen_size()
 
-    var c = Vector2(
-        s.x - 78.0,
-        s.y - 81.0
-    )
+    var c = Controls.pos("build", s)
 
     circle_button(c, 43.0)
 
@@ -381,10 +368,7 @@ func draw_build():
 func draw_pause():
     var s = screen_size()
 
-    var c = Vector2(
-        s.x - 53.0,
-        50.0
-    )
+    var c = Controls.pos("pause", s)
 
     circle_button(c, 29.0)
 
@@ -609,13 +593,13 @@ func draw_interface():
         return
 
     draw_crosshair()
-    draw_joystick()
-    draw_jump()
-    draw_attack()
-    draw_build()
-    draw_pause()
-    draw_run()
-    draw_crouch()
+    draw_scaled("stick", draw_joystick)
+    draw_scaled("jump", draw_jump)
+    draw_scaled("attack", draw_attack)
+    draw_scaled("build", draw_build)
+    draw_scaled("pause", draw_pause)
+    draw_scaled("run", draw_run)
+    draw_scaled("crouch", draw_crouch)
     draw_information()
 
 
@@ -646,7 +630,7 @@ func _input(event):
 
     var point = event.position
 
-    if point.distance_to(run_position()) <= 39.0:
+    if Controls.hit("run", point, screen_size()):
         running = not running
 
         if running:
@@ -658,7 +642,7 @@ func _input(event):
 
         return
 
-    if point.distance_to(crouch_position()) <= 39.0:
+    if Controls.hit("crouch", point, screen_size()):
         crouching = not crouching
 
         if crouching:
@@ -669,6 +653,12 @@ func _input(event):
         get_viewport().set_input_as_handled()
 
         return
+
+
+func draw_scaled(id: String, painter: Callable):
+    Controls.begin_draw(canvas, id, screen_size())
+    painter.call()
+    Controls.end_draw(canvas)
 
 
 func get_move_speed() -> float:
@@ -822,6 +812,7 @@ func _process(delta):
     )
 
     canvas.visible = playing
+    canvas.self_modulate.a = Controls.opacity
 
     if not game.playing:
         running = false

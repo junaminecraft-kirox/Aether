@@ -1,5 +1,7 @@
 extends Node
 
+const Controls = preload("res://Controls.gd")
+
 const SAVE_FILE = "user://aether_survival_v2.cfg"
 
 var game
@@ -209,7 +211,8 @@ func draw_hud():
                     Color.WHITE
                 )
 
-    var p = Vector2(70, size.y - 349)
+    var p = Controls.pos("fly", size)
+    Controls.begin_draw(canvas, "fly", size)
 
     canvas.draw_circle(p, 38, Color(0.04, 0.06, 0.09, 0.65))
     canvas.draw_arc(p, 38, 0, TAU, 40, Color.WHITE, 1.5)
@@ -239,6 +242,7 @@ func draw_hud():
         18,
         Color.WHITE
     )
+    Controls.end_draw(canvas)
 
 func _input(event):
     if not active or dead or combat.equipment_open:
@@ -246,9 +250,7 @@ func _input(event):
 
     if event is InputEventScreenTouch and event.pressed:
         var size = get_viewport().get_visible_rect().size
-        var button = Vector2(70, size.y - 349)
-
-        if event.position.distance_to(button) < 40.0:
+        if Controls.hit("fly", event.position, size):
             eat_bread()
             get_viewport().set_input_as_handled()
 

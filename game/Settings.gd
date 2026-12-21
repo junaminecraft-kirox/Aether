@@ -1,5 +1,7 @@
 extends Node
 
+const Controls = preload("res://Controls.gd")
+
 const SAVE_PATH = "user://aether_settings_04.cfg"
 
 var game
@@ -730,6 +732,10 @@ func build_options():
 
     add_section("УПРАВЛЕНИЕ")
 
+    var edit_button = make_button("ИЗМЕНИТЬ КНОПКИ")
+    edit_button.pressed.connect(open_control_editor)
+    content.add_child(edit_button)
+
     add_slider(
         "Чувствительность",
         "sensitivity",
@@ -749,7 +755,7 @@ func build_options():
         "invert"
     )
 
-    add_section("AETHER  •  ALPHA 0.5")
+    add_section("AETHER  •  ALPHA 0.6")
 
     var info = make_label(
         "Настройки сохраняются автоматически.",
@@ -777,6 +783,16 @@ func open_settings():
     game.set_process_input(false)
 
     update_layout()
+
+
+func open_control_editor():
+    var editor = preload("res://ControlEditor.gd").new()
+    background.visible = false
+    editor.closed.connect(
+        func():
+            background.visible = true
+    )
+    add_child(editor)
 
 
 func close_settings():
