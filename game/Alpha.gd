@@ -66,7 +66,12 @@ var elapsed=0.0
 var previous_playing=false
 
 func _ready():
-    game = get_parent(); call_deferred("add_child", preload("res://Settings.gd").new())
+    game = get_parent()
+    call_deferred("add_child", preload("res://Settings.gd").new())
+    call_deferred("add_child", preload("res://Hotbar.gd").new())
+    call_deferred("add_child", preload("res://Atmosphere.gd").new())
+    call_deferred("add_child", preload("res://GameModes.gd").new())
+    call_deferred("add_child", preload("res://Survival.gd").new())
     hand=HandScript.new()
     hand.setup(game)
 
@@ -261,7 +266,7 @@ func draw_overlay():
     if selected>=0:
         draw_text(
             SWORD_NAMES[selected],
-            Vector2(s.x*0.5-170,s.y-96),
+            Vector2(s.x*0.5-170,s.y-149.0),
             340,20,COLORS[selected]
         )
 
@@ -683,7 +688,7 @@ func spawn_target():
 
     var y=game.world.height_at(x,z)+1
 
-    if y<=8:
+    if y<=game.world.SEA:
         game.notify("Найди сухое место для мишени.")
         return
 
@@ -892,9 +897,3 @@ func _process(dt):
 
     overlay.queue_redraw()
 
-@onready var settings_module = install_settings_module()
-
-func install_settings_module():
-    var module = preload("res://Settings.gd").new()
-    call_deferred("add_child", module)
-    return module

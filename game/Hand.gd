@@ -288,7 +288,8 @@ func create_sword(id:int):
 
     model.add_child(obj)
 
-    model.rotation_degrees=Vector3(-9,-15,61)
+    model.rotation_degrees = Vector3(-12, -24, 10)
+    model.scale = Vector3(1.38, 1.38, 1.55)
     model.visible=false
 
     sword_models[id]=model
@@ -476,7 +477,7 @@ func _process(dt):
     if game==null:
         return
 
-    visible=game.playing
+    visible = game.playing and custom_hand_visible
 
     if not visible:
         return
@@ -496,7 +497,8 @@ func _process(dt):
 
     var breath=sin(Time.get_ticks_msec()*0.002)*0.002
 
-    pivot.position=Vector3(
+    var weapon_offset = Vector3(0.072, -0.025, 0.0) if current_sword >= 0 else Vector3.ZERO
+    pivot.position = weapon_offset + (custom_weapon_offset if current_sword >= 0 else Vector3.ZERO) + Vector3(
         0.205+bx-attack_wave*0.065,
         -0.158+by+breath-attack_wave*0.025,
         -0.305-attack_wave*0.065
@@ -507,3 +509,40 @@ func _process(dt):
         -6.0-attack_wave*18.0,
         -5.0+attack_wave*28.0
     )
+
+
+var custom_weapon_size = 1.0
+var custom_weapon_angle = 10.0
+var custom_weapon_offset = Vector3.ZERO
+var custom_hand_visible = true
+
+
+func configure_weapon(
+    size_value: float,
+    angle_value: float,
+    offset_value: Vector3,
+    visible_value: bool
+):
+    custom_weapon_size = size_value
+    custom_weapon_angle = angle_value
+    custom_weapon_offset = offset_value
+    custom_hand_visible = visible_value
+
+    for id in sword_models:
+        var model = sword_models[id]
+
+        if not is_instance_valid(model):
+            continue
+
+        model.rotation_degrees = Vector3(
+            -12.0,
+            -24.0,
+            custom_weapon_angle
+        )
+
+        model.scale = Vector3(
+            1.38,
+            1.38,
+            1.55
+        ) * custom_weapon_size
+

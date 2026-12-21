@@ -746,7 +746,7 @@ static func generate(
             if biome > 0.24:
                 species = 1 if roll < 0.83 else 0
 
-            elif biome < -0.24 or y > 23:
+            elif biome < -0.24 or y > 23 + int(world.LIFT):
                 species = 2 if roll < 0.85 else 0
 
             else:

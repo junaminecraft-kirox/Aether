@@ -726,8 +726,8 @@ func create_clouds():
         )
 
         var y = random.randf_range(
-            52.0,
-            64.0
+            52.0 + float(game.world.LIFT),
+            64.0 + float(game.world.LIFT)
         )
 
         var pieces = random.randi_range(

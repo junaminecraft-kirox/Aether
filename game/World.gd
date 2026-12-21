@@ -1,0 +1,467 @@
+extends Node3D
+
+const SIZE=12
+const LIFT=20
+const SEA=28
+const HEIGHT=72
+
+var radius=4
+var chunks={}
+var edits={}
+var dirty={}
+var noise=FastNoiseLite.new()
+var detail=FastNoiseLite.new()
+var material=StandardMaterial3D.new()
+
+var colors=[
+    Color.BLACK,
+    Color("7ebd48"),
+    Color("91603c"),
+    Color("9299a3"),
+    Color("946035"),
+    Color("37934c"),
+    Color("e8d28d"),
+    Color("b4d8e5")
+]
+
+const DIRS=[
+    Vector3i(1,0,0),
+    Vector3i(-1,0,0),
+    Vector3i(0,1,0),
+    Vector3i(0,-1,0),
+    Vector3i(0,0,1),
+    Vector3i(0,0,-1)
+]
+
+func _ready():
+    noise.seed=729351
+    noise.frequency=0.014
+    noise.fractal_octaves=4
+    noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+
+    detail.seed=41922
+    detail.frequency=0.055
+    detail.fractal_octaves=3
+
+    material.vertex_color_use_as_albedo=true
+    material.roughness=0.96
+    material.albedo_texture=Forest04.atlas()
+    material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+    material.metallic=0.0
+
+func calculate_height(x:int,z:int)->int:
+    var a=noise.get_noise_2d(x,z)
+    var b=detail.get_noise_2d(x,z)
+
+    var h=12.0+a*16.0+b*3.4
+    h+=pow(maxf(0.0,a),2.0)*11.0
+
+    var d=Vector2(x,z).length()
+    if d<14:
+        h=lerpf(13.0,h,d/14.0)
+
+    return clampi(floori(h),3,36)+LIFT
+
+func random_at(x:int,z:int)->float:
+    return float(abs(hash(Vector2i(x,z)))%10007)/10007.0
+
+func key_at(p:Vector3)->Vector2i:
+    return Vector2i(
+        floori(p.x/SIZE),
+        floori(p.z/SIZE)
+    )
+
+func index_at(x:int,y:int,z:int)->int:
+    return (x+1)+(SIZE+2)*((z+1)+(SIZE+2)*y)
+
+func create_base_terrain(k:Vector2i)->PackedByteArray:
+    var data=PackedByteArray()
+    data.resize((SIZE+2)*(SIZE+2)*HEIGHT)
+
+    var ox=k.x*SIZE
+    var oz=k.y*SIZE
+
+    for x in range(-1,SIZE+1):
+        for z in range(-1,SIZE+1):
+            var h=height_at(ox+x,oz+z)
+
+            for y in range(h+1):
+                var b=3
+
+                if y==h:
+                    b=1
+                elif y>h-3:
+                    b=2
+
+                if h<=SEA+1 and y>=h-2:
+                    b=6
+
+                if h>=29+LIFT and y>=h-1:
+                    b=7
+
+                data[index_at(x,y,z)]=b
+
+    for x in range(-3,SIZE+3):
+        for z in range(-3,SIZE+3):
+            var wx=ox+x
+            var wz=oz+z
+
+            if posmod(wx,4)!=0 or posmod(wz,4)!=0:
+                continue
+
+            if random_at(wx,wz)<0.62:
+                continue
+
+            if Vector2(wx,wz).length()<7:
+                continue
+
+            var h=height_at(wx,wz)
+
+            if h<=SEA+1 or h>=26+LIFT:
+                continue
+
+            var trunk=4+int(random_at(wz,wx)*3)
+
+            for dy in range(1,trunk+1):
+                if x>=-1 and x<=SIZE and z>=-1 and z<=SIZE:
+                    data[index_at(x,h+dy,z)]=4
+
+            for dy in range(-2,3):
+                for dx in range(-2,3):
+                    for dz in range(-2,3):
+                        var xx=x+dx
+                        var zz=z+dz
+
+                        if xx < -1 or xx>SIZE:
+                            continue
+                        if zz < -1 or zz>SIZE:
+                            continue
+
+                        if dx*dx+dz*dz+dy*dy>6:
+                            continue
+
+                        var i=index_at(xx,h+trunk+dy,zz)
+
+                        if data[i]==0:
+                            data[i]=5
+
+    for p in edits:
+        var ex=p.x-ox
+        var ez=p.z-oz
+
+        if ex>=-1 and ex<=SIZE and ez>=-1 and ez<=SIZE:
+            if p.y>=0 and p.y<HEIGHT:
+                data[index_at(ex,p.y,ez)]=edits[p]
+
+    return data
+
+func build(k:Vector2i):
+    var data=create_data(k)
+    call_deferred("aether_decorate_chunk", k, data)
+    var st=SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+    var ox=k.x*SIZE
+    var oz=k.y*SIZE
+
+    for x in range(SIZE):
+        for z in range(SIZE):
+            for y in range(HEIGHT):
+                var b=data[index_at(x,y,z)]
+
+                if b==0:
+                    continue
+
+                var variation=0.91+random_at(
+                    ox+x+y*29,oz+z-y*17)*0.15
+
+                for d in DIRS:
+                    var ny=y+d.y
+
+                    if ny<0:
+                        continue
+
+                    if ny<HEIGHT:
+                        var adjacent=data[index_at(
+                            x+d.x,ny,z+d.z)]
+
+                        if adjacent!=0:
+                            continue
+
+                    var col:Color=colors[Forest04.original_block(b)]
+
+                    if b==1 and d.y==0:
+                        col=Color("849345")
+
+                    var light=variation
+
+                    if d.y<0:
+                        light*=0.56
+                    elif d.y==0:
+                        light*=0.88
+
+                    if b==5:
+                        light*=0.9+random_at(
+                            ox+x,oz+z)*0.22
+
+                    col*=light
+                    col.a=1.0
+
+                    add_face(
+                        st,
+                        Vector3(x,y,z),
+                        Vector3(d),b,light,
+                        col
+                    )
+
+    var mesh=st.commit()
+
+    if chunks.has(k):
+        var previous=chunks[k]
+        remove_child(previous)
+        previous.queue_free()
+
+    var obj=MeshInstance3D.new()
+    obj.mesh=mesh
+    obj.material_override=material
+    obj.position=Vector3(ox,0,oz)
+
+    add_child(obj)
+    obj.create_trimesh_collision()
+
+    chunks[k]=obj
+    dirty.erase(k)
+func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
+    var forest_block_id = int(b)
+    b = Forest04.original_block(b)
+    var u=Vector3.RIGHT
+
+    if absf(n.x)>0.5:
+        u=Vector3.BACK
+
+    var v=u.cross(n)
+
+    var center=p+Vector3.ONE*0.5+n*0.5
+
+    var corners=[
+        center-u*0.5-v*0.5,
+        center+u*0.5-v*0.5,
+        center+u*0.5+v*0.5,
+        center-u*0.5+v*0.5
+    ]
+
+    for i in [0,1,2,0,2,3]:
+        var shade=1.0
+
+        if n.y==0.0 and corners[i].y<center.y:
+            shade=0.84
+
+        var tile_id=b-1
+
+        if b==1:
+            if n.y>0.5:
+                tile_id=0
+            elif n.y< -0.5:
+                tile_id=1
+            else:
+                tile_id=7
+
+        if b==4 and absf(n.y)>0.5:
+            tile_id=8
+
+        var local_pos:Vector3=corners[i]-p
+        var tx=local_pos.x
+        var ty=1.0-local_pos.y
+
+        if absf(n.x)>0.5:
+            tx=local_pos.z
+
+        if absf(n.y)>0.5:
+            tx=local_pos.x
+            ty=local_pos.z
+
+        var uv=Vector2(
+            (float(tile_id)+lerpf(0.002,0.998,tx))/9.0,
+            lerpf(0.002,0.998,ty)
+        )
+
+        st.set_uv(Forest04.forest_uv(uv, forest_block_id))
+
+        var brightness=clampf(light*shade,0.5,1.0)
+        var col=Color.WHITE*brightness
+        col.a=1.0
+
+        st.set_normal(n)
+        st.set_color(col)
+        st.add_vertex(corners[i])
+
+func stream_world_original(pos:Vector3):
+    var center=key_at(pos)
+
+    for k in chunks.keys():
+        var dist=k-center
+
+        if maxi(abs(dist.x),abs(dist.y))>radius+1:
+            chunks[k].queue_free()
+            chunks.erase(k)
+            dirty.erase(k)
+
+    if not dirty.is_empty():
+        var first=dirty.keys()[0]
+        if chunks.has(first):
+            build(first)
+        else:
+            dirty.erase(first)
+        return
+
+    var nearest=Vector2i.ZERO
+    var best=999999
+    var found=false
+
+    for x in range(-radius,radius+1):
+        for z in range(-radius,radius+1):
+            var k=center+Vector2i(x,z)
+
+            if not chunks.has(k):
+                var d=x*x+z*z
+
+                if d<best:
+                    best=d
+                    nearest=k
+                    found=true
+
+    if found:
+        build(nearest)
+
+func change_block(p:Vector3i,b:int):
+    if p.y<=0 or p.y>=HEIGHT-1:
+        return
+
+    edits[p]=b
+
+    var k=Vector2i(
+        floori(float(p.x)/SIZE),
+        floori(float(p.z)/SIZE)
+    )
+
+    dirty[k]=true
+
+    if posmod(p.x,SIZE)==0:
+        dirty[k+Vector2i.LEFT]=true
+
+    if posmod(p.x,SIZE)==SIZE-1:
+        dirty[k+Vector2i.RIGHT]=true
+
+    if posmod(p.z,SIZE)==0:
+        dirty[k+Vector2i.UP]=true
+
+    if posmod(p.z,SIZE)==SIZE-1:
+        dirty[k+Vector2i.DOWN]=true
+
+
+var terrain_height_cache: Dictionary = {}
+
+const HEIGHT_CACHE_LIMIT = 120000
+
+
+func height_at(x: int, z: int) -> int:
+    var key = Vector2i(x, z)
+
+    if terrain_height_cache.has(key):
+        return int(terrain_height_cache[key])
+
+    var result = calculate_height(x, z)
+
+    if terrain_height_cache.size() >= HEIGHT_CACHE_LIMIT:
+        terrain_height_cache.clear()
+
+    terrain_height_cache[key] = result
+
+    return result
+
+
+
+var stream_last_center = Vector2i(
+    100000000,
+    100000000
+)
+
+var stream_last_radius = -1
+var stream_idle = false
+var stream_idle_until = 0
+
+
+func update_world(pos: Vector3):
+    var center = key_at(pos)
+    var now = Time.get_ticks_msec()
+
+    var moved = center != stream_last_center
+    var changed_radius = radius != stream_last_radius
+
+    if moved or changed_radius:
+        stream_idle = false
+
+    if not dirty.is_empty():
+        stream_idle = false
+
+    if stream_idle and now < stream_idle_until:
+        return
+
+    stream_last_center = center
+    stream_last_radius = radius
+
+    var previous_count = chunks.size()
+    var had_dirty = not dirty.is_empty()
+
+    stream_world_original(pos)
+
+    if chunks.size() != previous_count:
+        stream_idle = false
+        return
+
+    if had_dirty or not dirty.is_empty():
+        stream_idle = false
+        return
+
+    if moved or changed_radius:
+        stream_idle = false
+        return
+
+    stream_idle = true
+    stream_idle_until = now + 150
+
+
+
+const AetherNature = preload("res://Nature.gd")
+
+
+func aether_decorate_chunk(
+    key: Vector2i,
+    data: PackedByteArray
+):
+    if not is_inside_tree():
+        return
+
+    if not chunks.has(key):
+        return
+
+    AetherNature.decorate(
+        self,
+        key,
+        data
+    )
+
+
+
+const Forest04 = preload("res://Forest.gd")
+
+
+func create_data(
+    key: Vector2i
+) -> PackedByteArray:
+
+    var result = create_base_terrain(key)
+
+    var castle_data04 = Forest04.generate(self, key, result)
+    return preload("res://Castle.gd").generate(self, key, castle_data04)
+

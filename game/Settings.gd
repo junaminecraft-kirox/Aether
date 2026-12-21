@@ -18,6 +18,14 @@ var fps_timer = 0.0
 var save_delay = -1.0
 
 var defaults = {
+    "weapon_size": 100,
+    "weapon_angle": 10,
+    "weapon_x": 0,
+    "weapon_y": 0,
+    "weapon_depth": 0,
+    "show_hand": true,
+    "clouds_enabled": true,
+    "vegetation_enabled": true,
     "distance": 5,
     "resolution": 85,
     "fps": 60,
@@ -85,6 +93,8 @@ func save_settings():
 
 
 func apply_settings():
+    apply_vegetation_settings()
+    apply_custom_settings()
     Engine.max_fps = int(values["fps"])
 
     if is_instance_valid(game.world):
@@ -664,6 +674,60 @@ func build_options():
         " м"
     )
 
+    add_section("РУКА И ОРУЖИЕ")
+
+    add_toggle(
+        "Показывать руку и предмет",
+        "show_hand"
+    )
+
+    add_slider(
+        "Размер меча",
+        "weapon_size",
+        60, 160, 5,
+        "%"
+    )
+
+    add_slider(
+        "Наклон меча",
+        "weapon_angle",
+        -30, 70, 1,
+        "°"
+    )
+
+    add_slider(
+        "Положение по горизонтали",
+        "weapon_x",
+        -100, 100, 2,
+        ""
+    )
+
+    add_slider(
+        "Положение по вертикали",
+        "weapon_y",
+        -100, 100, 2,
+        ""
+    )
+
+    add_slider(
+        "Отдаление оружия",
+        "weapon_depth",
+        -50, 50, 2,
+        ""
+    )
+
+    add_section("ОКРУЖАЮЩИЙ МИР")
+
+    add_toggle(
+        "Объёмные облака",
+        "clouds_enabled"
+    )
+
+    add_toggle(
+        "Трава и цветы",
+        "vegetation_enabled"
+    )
+
     add_section("УПРАВЛЕНИЕ")
 
     add_slider(
@@ -685,7 +749,7 @@ func build_options():
         "invert"
     )
 
-    add_section("AETHER  •  ALPHA 0.4")
+    add_section("AETHER  •  ALPHA 0.5")
 
     var info = make_label(
         "Настройки сохраняются автоматически.",
@@ -778,6 +842,9 @@ func _input(event):
 
 
 func _process(delta):
+    if not custom_ready:
+        apply_custom_settings()
+
     settings_button.visible = (
         not game.playing and not opened
     )
@@ -824,3 +891,75 @@ func _notification(what):
     if what == NOTIFICATION_APPLICATION_PAUSED:
         if not values.is_empty():
             save_settings()
+
+
+var custom_atmosphere = null
+var custom_ready = false
+
+
+func apply_custom_settings():
+    if not is_instance_valid(combat):
+        return
+
+    if not is_instance_valid(combat.hand):
+        return
+
+    var size_value = (
+        float(values.get("weapon_size", 100)) / 100.0
+    )
+
+    var angle_value = float(
+        values.get("weapon_angle", 10)
+    )
+
+    var offset = Vector3(
+        float(values.get("weapon_x", 0)) * 0.001,
+        float(values.get("weapon_y", 0)) * 0.001,
+        -float(values.get("weapon_depth", 0)) * 0.001
+    )
+
+    combat.hand.configure_weapon(
+        size_value,
+        angle_value,
+        offset,
+        bool(values.get("show_hand", true))
+    )
+
+    if not is_instance_valid(custom_atmosphere):
+        for child in combat.get_children():
+            if child.has_method("update_clouds"):
+                custom_atmosphere = child
+                break
+
+    if is_instance_valid(custom_atmosphere):
+        if is_instance_valid(custom_atmosphere.cloud_root):
+            custom_atmosphere.cloud_root.visible = bool(
+                values.get("clouds_enabled", true)
+            )
+
+            custom_ready = true
+
+
+
+func apply_vegetation_settings():
+    if not is_instance_valid(game):
+        return
+
+    if not is_instance_valid(game.world):
+        return
+
+    var enabled = bool(
+        values.get("vegetation_enabled", true)
+    )
+
+    game.world.set_meta(
+        "vegetation_enabled",
+        enabled
+    )
+
+    for plant in get_tree().get_nodes_in_group(
+        "aether_vegetation"
+    ):
+        if is_instance_valid(plant):
+            plant.visible = enabled
+
