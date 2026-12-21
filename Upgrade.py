@@ -353,3 +353,161 @@ print("===================================")
 print("FIRST PERSON UPDATE INSTALLED")
 print("HOTBAR UPDATE INSTALLED")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - ATMOSPHERE UPDATE")
+print("===================================")
+
+atmosphere_path = Path("Atmosphere.gd")
+
+if not atmosphere_path.exists():
+    raise RuntimeError(
+        "Atmosphere.gd was not found"
+    )
+
+alpha = Path("Alpha.gd").read_text(
+    encoding="utf-8"
+)
+
+main = Path("Main.gd").read_text(
+    encoding="utf-8"
+)
+
+
+def attach_atmosphere(source):
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r'call_deferred\("add_child", '
+        r'preload\("res://Hotbar\.gd"\)'
+        r'\.new\(\)\)'
+    )
+
+    def insert_module(match):
+        indent = match.group(1)
+
+        return (
+            match.group(0)
+            + "\n"
+            + indent
+            + 'call_deferred("add_child", '
+            + 'preload("res://Atmosphere.gd").new())'
+        )
+
+    result, count = re.subn(
+        pattern,
+        insert_module,
+        source,
+        count=1
+    )
+
+    if count != 1:
+        raise RuntimeError(
+            "Hotbar connection not found"
+        )
+
+    return result
+
+
+alpha = attach_atmosphere(alpha)
+
+print("OK: Atmosphere module connected")
+
+
+def patch_player_speed(source):
+    start = re.search(
+        r"(?m)^func[ \t]+_physics_process[ \t]*\(",
+        source
+    )
+
+    if start is None:
+        raise RuntimeError(
+            "Physics function not found"
+        )
+
+    rest = source[start.start():]
+
+    next_function = re.search(
+        r"(?m)^func[ \t]+",
+        rest[1:]
+    )
+
+    if next_function:
+        end = (
+            start.start()
+            + 1
+            + next_function.start()
+        )
+    else:
+        end = len(source)
+
+    before = source[:start.start()]
+    physics = source[start.start():end]
+    after = source[end:]
+
+    physics, count = re.subn(
+        r"(?<![\d.])5\.8(?![\d.])",
+        "aether_movement_speed()",
+        physics
+    )
+
+    if count == 0:
+        print(
+            "WARNING: Speed 5.8 was not found"
+        )
+
+        print(
+            "Controls installed without speed patch"
+        )
+    else:
+        print(
+            "OK: Running and crouching speed installed"
+        )
+
+    return before + physics + after
+
+
+main = patch_player_speed(main)
+
+speed_code = """
+
+var aether_movement_controller = null
+
+
+func aether_movement_speed() -> float:
+    if is_instance_valid(aether_movement_controller):
+        return float(
+            aether_movement_controller.get_move_speed()
+        )
+
+    for child in get_children():
+        for module in child.get_children():
+            if module.has_method("get_move_speed"):
+                aether_movement_controller = module
+
+                return float(
+                    module.get_move_speed()
+                )
+
+    return 5.8
+
+"""
+
+main += speed_code
+
+Path("Main.gd").write_text(
+    main,
+    encoding="utf-8"
+)
+
+Path("Alpha.gd").write_text(
+    alpha,
+    encoding="utf-8"
+)
+
+print("OK: New mobile controls installed")
+print("OK: Cloud system installed")
+print("OK: Compact coordinate HUD installed")
+
+print("===================================")
+print("ATMOSPHERE UPDATE COMPLETE")
+print("===================================")
