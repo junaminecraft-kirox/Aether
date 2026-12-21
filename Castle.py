@@ -569,6 +569,7 @@ for side in (-1, 1):
         30 if side == 1 else -36,
         52,
         36 if side == 1 else -30,
+        54,
         9,
         STONE
     )
