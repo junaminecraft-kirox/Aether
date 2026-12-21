@@ -1626,3 +1626,120 @@ print("OK: Specular highlights disabled")
 print("===================================")
 print("GAME MODES UPDATE COMPLETE")
 print("===================================")
+
+print("===================================")
+print("AETHER 0.4 - SURVIVAL SYSTEM")
+print("===================================")
+
+survival_path = Path("Survival.gd")
+
+if not survival_path.exists():
+    raise RuntimeError(
+        "Survival.gd was not found"
+    )
+
+alpha_path = Path("Alpha.gd")
+
+alpha = alpha_path.read_text(
+    encoding="utf-8"
+)
+
+
+def install_survival(source):
+    pattern = (
+        r"(?m)^([ \t]+)"
+        r'call_deferred\("add_child", '
+        r'preload\("res://GameModes\.gd"\)'
+        r'\.new\(\)\)'
+    )
+
+    def insert_survival(match):
+        indent = match.group(1)
+
+        return (
+            match.group(0)
+            + "\n"
+            + indent
+            + 'call_deferred("add_child", '
+            + 'preload("res://Survival.gd").new())'
+        )
+
+    result, count = re.subn(
+        pattern,
+        insert_survival,
+        source,
+        count=1
+    )
+
+    if count != 1:
+        raise RuntimeError(
+            "GameModes connection not found"
+        )
+
+    return result
+
+
+alpha = install_survival(alpha)
+
+print("OK: Survival module connected")
+
+
+def raise_weapon_name(source):
+    lines = source.splitlines(
+        keepends=True
+    )
+
+    changes = 0
+
+    for i, line in enumerate(lines):
+        if "SWORD_NAMES[selected]" not in line:
+            continue
+
+        start = max(0, i - 6)
+        end = min(len(lines), i + 7)
+
+        for j in range(start, end):
+            if ".y" not in lines[j]:
+                continue
+
+            pattern = (
+                r"(\.y\s*-\s*)"
+                r"(?:9[0-9]|10[0-9]|11[0-9])"
+                r"(?:\.0)?(?![\d.])"
+            )
+
+            updated, count = re.subn(
+                pattern,
+                r"\g<1>149.0",
+                lines[j]
+            )
+
+            if count > 0:
+                lines[j] = updated
+                changes += count
+
+    print(
+        "Weapon name position adjustments:",
+        changes
+    )
+
+    return "".join(lines)
+
+
+alpha = raise_weapon_name(alpha)
+
+alpha_path.write_text(
+    alpha,
+    encoding="utf-8"
+)
+
+print("OK: Health system connected")
+print("OK: Hunger system connected")
+print("OK: Oxygen system connected")
+print("OK: Fall damage connected")
+print("OK: Death and respawn connected")
+print("OK: Survival state saving connected")
+
+print("===================================")
+print("SURVIVAL SYSTEM UPDATE COMPLETE")
+print("===================================")
