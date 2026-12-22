@@ -755,7 +755,7 @@ func build_options():
         "invert"
     )
 
-    add_section("AETHER  •  ALPHA 0.9")
+    add_section("AETHER  •  ALPHA 0.10")
 
     var info = make_label(
         "Настройки сохраняются автоматически.",

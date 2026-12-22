@@ -28,7 +28,10 @@ const TEXTURES = {
     202: "iron_ingot.png",
     203: "silver_ingot.png",
     204: "diamond.png",
-    205: "kotanium_ingot.png"
+    205: "kotanium_ingot.png",
+    206: "raw_meat.png",
+    207: "cooked_meat.png",
+    208: "wool.png"
 }
 const PICKAXE_BASE = 110
 const AXE_BASE = 120
@@ -42,6 +45,9 @@ const IRON = 202
 const SILVER = 203
 const DIAMOND = 204
 const KOTANIUM = 205
+const RAW_MEAT = 206
+const COOKED_MEAT = 207
+const WOOL = 208
 
 const MATERIALS = {
     200: "Палка",
@@ -49,7 +55,10 @@ const MATERIALS = {
     202: "Железный слиток",
     203: "Серебряный слиток",
     204: "Алмаз",
-    205: "Котаниумовый слиток"
+    205: "Котаниумовый слиток",
+    206: "Сырое мясо",
+    207: "Жареное мясо",
+    208: "Шерсть"
 }
 
 const TIERS = ["Деревянн", "Каменн", "Железн", "Серебрян", "Алмазн", "Котаниумов"]
@@ -362,6 +371,22 @@ static func item_image(id: int) -> Image:
     elif id == STICK:
         for i in range(3, 12):
             image.fill_rect(Rect2i(i, 14 - i, 2, 2), wood)
+
+    elif id == RAW_MEAT or id == COOKED_MEAT:
+        var meat = Color("d9606a") if id == RAW_MEAT else Color("8a4a24")
+
+        for y in range(3, 13):
+            var half = 7 - int(absf(y - 7.5) * 0.8)
+            image.fill_rect(Rect2i(8 - half, y, half * 2, 1), meat)
+
+        image.fill_rect(Rect2i(4, 6, 4, 2), meat.lightened(0.35))
+
+    elif id == WOOL:
+        for part in [Rect2i(3, 4, 10, 8), Rect2i(2, 6, 12, 4), Rect2i(5, 2, 6, 12)]:
+            image.fill_rect(part, Color("eeeae0"))
+
+        for part in [Rect2i(5, 5, 2, 2), Rect2i(9, 8, 2, 2), Rect2i(6, 10, 2, 1)]:
+            image.fill_rect(part, Color("c9c4b8"))
 
     elif id == COAL or id == DIAMOND:
         var color = Color("2b2b30") if id == COAL else Color(TIER_COLORS[4])

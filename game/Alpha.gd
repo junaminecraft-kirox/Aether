@@ -45,6 +45,7 @@ var overlay=Control.new()
 var icons=[]
 var equipment_open=false
 var inventory=null
+var mobs=null
 
 var selected=-1
 var attack_timer=0.0
@@ -78,6 +79,7 @@ func _ready():
     call_deferred("add_child", preload("res://GameModes.gd").new())
     call_deferred("add_child", preload("res://Survival.gd").new())
     call_deferred("add_child", preload("res://Mining.gd").new())
+    call_deferred("add_child", preload("res://Mobs.gd").new())
     hand=HandScript.new()
     hand.setup(game)
 
@@ -544,6 +546,10 @@ func _input(event):
     if Controls.hit("attack",p,s):
         hand.attack()
 
+        if is_instance_valid(mobs) and mobs.melee():
+            get_viewport().set_input_as_handled()
+            return
+
         if selected>=0:
             get_viewport().set_input_as_handled()
 
@@ -554,7 +560,7 @@ func _input(event):
         return
 
     if Controls.hit("build",p,s):
-        if game.try_use_block():
+        if game.try_use_block() or game.try_eat():
             get_viewport().set_input_as_handled()
             return
 
@@ -799,6 +805,9 @@ func update_flames(dt):
 
     if flame_tick<=0.0:
         flame_tick=0.5
+
+        if is_instance_valid(mobs):
+            mobs.flame(maximum+0.3,1.25,3)
 
         if target_in_sight(maximum+0.3,1.25):
             apply_damage(3)

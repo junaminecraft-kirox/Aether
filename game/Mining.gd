@@ -84,6 +84,11 @@ func _physics_process(delta):
         reset()
         return
 
+    # Пока под прицелом моб, блок за ним не ломаем.
+    if is_instance_valid(combat.mobs) and combat.mobs.aimed(3.6, 0.8) != null:
+        reset()
+        return
+
     var block = aimed_block()
 
     if block == null or block.y <= 0 or block.y >= game.world.HEIGHT - 1:

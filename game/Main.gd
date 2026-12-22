@@ -247,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.9   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.10   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -511,6 +511,30 @@ func try_use_block() -> bool:
         return true
 
     get_meta("aether_crafting").open("table" if id==13 else "furnace",block)
+    return true
+
+# Мясо в руке: кнопка «Ставить» съедает его.
+func try_eat() -> bool:
+    var inventory=get_meta("aether_inventory",null)
+    var survival=get_meta("aether_survival",null)
+
+    if not is_instance_valid(inventory) or inventory.is_creative():
+        return false
+
+    var id=inventory.held_id()
+
+    if (id!=206 and id!=207) or not is_instance_valid(survival):
+        return false
+
+    if survival.hunger>=19.95:
+        notify("Ты уже сыт",1.5)
+        return true
+
+    var value=3.0 if id==206 else 8.0
+    survival.hunger=minf(20.0,survival.hunger+value)
+    survival.save_survival()
+    inventory.consume_held()
+    notify("Сытость +%d" % int(value),1.5)
     return true
 
 func interact(place:bool):
