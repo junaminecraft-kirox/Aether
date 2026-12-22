@@ -44,6 +44,7 @@ var overlay=Control.new()
 
 var icons=[]
 var equipment_open=false
+var inventory=null
 
 var selected=-1
 var attack_timer=0.0
@@ -70,10 +71,12 @@ var previous_playing=false
 func _ready():
     game = get_parent()
     call_deferred("add_child", preload("res://Settings.gd").new())
+    call_deferred("add_child", preload("res://Inventory.gd").new())
     call_deferred("add_child", preload("res://Hotbar.gd").new())
     call_deferred("add_child", preload("res://Atmosphere.gd").new())
     call_deferred("add_child", preload("res://GameModes.gd").new())
     call_deferred("add_child", preload("res://Survival.gd").new())
+    call_deferred("add_child", preload("res://Mining.gd").new())
     hand=HandScript.new()
     hand.setup(game)
 
@@ -240,7 +243,6 @@ func draw_overlay():
     var s=screen_size()
 
     if equipment_open:
-        draw_equipment()
         return
 
     var equipment=equipment_button()
@@ -252,7 +254,7 @@ func draw_overlay():
     )
 
     draw_text(
-        "ОРУЖИЕ",
+        "ИНВЕНТАРЬ",
         equipment.position+Vector2(0,equipment.size.y*0.5+7),
         equipment.size.x,17,
         Color.WHITE
@@ -510,29 +512,6 @@ func _input(event):
 
     if equipment_open:
         get_viewport().set_input_as_handled()
-
-        if event is InputEventScreenTouch:
-            if event.pressed:
-                var p=event.position
-
-                for i in range(7):
-                    if sword_rect(i).has_point(p):
-                        equip(i)
-                        return
-
-                if block_button().has_point(p):
-                    equip(-1)
-                    return
-
-                if target_button().has_point(p):
-                    spawn_request=true
-                    close_equipment()
-                    return
-
-                if close_button().has_point(p):
-                    close_equipment()
-                    return
-
         return
 
     if not event is InputEventScreenTouch:
@@ -546,7 +525,8 @@ func _input(event):
 
     if equipment_button().has_point(p):
         get_viewport().set_input_as_handled()
-        open_equipment()
+        if is_instance_valid(inventory):
+            inventory.open()
         return
 
     if selected==6 and fire_button().has_point(p):
@@ -559,12 +539,6 @@ func _input(event):
             hand.attack()
 
         return
-
-    for i in range(1,7):
-        if game.hotbar_rect(i).has_point(p):
-            selected=-1
-            hand.equip_block()
-            return
 
     if Controls.hit("attack",p,s):
         hand.attack()

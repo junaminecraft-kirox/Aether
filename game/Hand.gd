@@ -1,5 +1,7 @@
 extends Node3D
 
+const Items = preload("res://Items.gd")
+
 var game
 var pivot=Node3D.new()
 var grip=Node3D.new()
@@ -369,19 +371,6 @@ func create_block(id:int):
             center-u*0.5+v*0.5
         ]
 
-        var tile_id=id-1
-
-        if id==1:
-            if n.y>0.5:
-                tile_id=0
-            elif n.y< -0.5:
-                tile_id=1
-            else:
-                tile_id=7
-
-        if id==4 and absf(n.y)>0.5:
-            tile_id=8
-
         for i in [0,1,2,0,2,3]:
             var p:Vector3=corners[i]+Vector3.ONE*0.5
 
@@ -394,9 +383,11 @@ func create_block(id:int):
             if absf(n.y)>0.5:
                 ty=p.z
 
+            var cell=Items.tile(id,int(n.y))
+
             var uv=Vector2(
-                (tile_id+lerpf(0.02,0.98,tx))/9.0,
-                lerpf(0.02,0.98,ty)
+                (cell.x+lerpf(0.02,0.98,tx))/9.0,
+                (cell.y+lerpf(0.02,0.98,ty))/3.0
             )
 
             st.set_uv(uv)
@@ -415,7 +406,7 @@ func create_block(id:int):
     mat.vertex_color_use_as_albedo=true
 
     if has_atlas:
-        mat.albedo_texture=load("res://NatureAtlas.png")
+        mat.albedo_texture=Items.Forest.atlas()
         mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
     obj.material_override=mat
@@ -464,6 +455,9 @@ func update_item():
             sword_models[current_sword].visible=true
     else:
         var id=int(game.selected)
+
+        if id<=0:
+            return
 
         if not block_models.has(id):
             create_block(id)

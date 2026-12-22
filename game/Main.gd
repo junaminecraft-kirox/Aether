@@ -247,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.6   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.7   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -454,12 +454,6 @@ func _input(event):
                 place_request=true
                 return
 
-            for i in range(1,7):
-                if hotbar_rect(i).has_point(p):
-                    selected=i
-                    hud.queue_redraw()
-                    return
-
             if Controls.stick_zone(p,s):
                 if stick_id==-1:
                     stick_id=event.index
@@ -493,6 +487,16 @@ func _input(event):
             pitch=clampf(pitch-delta.y*0.004,-1.46,1.46)
 
 func interact(place:bool):
+    var inventory=get_meta("aether_inventory",null)
+    var survival_mode=is_instance_valid(inventory) and not inventory.is_creative()
+
+    # В выживании блоки ломает Mining.gd удержанием кнопки.
+    if survival_mode and not place:
+        return
+
+    if place and selected<=0:
+        return
+
     var origin=camera.global_position
     var end=origin-camera.global_transform.basis.z*7.0
 
@@ -522,7 +526,13 @@ func interact(place:bool):
             if delta.y>-0.48 and delta.y<2.3:
                 return
 
+        if block.y<=0 or block.y>=world.HEIGHT-1:
+            return
+
         world.change_block(block,selected)
+
+        if survival_mode:
+            inventory.consume_held()
     else:
         world.change_block(block,0)
 

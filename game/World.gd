@@ -9,6 +9,7 @@ var radius=4
 var chunks={}
 var edits={}
 var dirty={}
+var chunk_data={}
 var noise=FastNoiseLite.new()
 var detail=FastNoiseLite.new()
 var material=StandardMaterial3D.new()
@@ -157,6 +158,7 @@ func create_base_terrain(k:Vector2i)->PackedByteArray:
 
 func build(k:Vector2i):
     var data=create_data(k)
+    chunk_data[k]=data
     call_deferred("aether_decorate_chunk", k, data)
     var st=SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -305,6 +307,7 @@ func stream_world_original(pos:Vector3):
             chunks[k].queue_free()
             chunks.erase(k)
             dirty.erase(k)
+            chunk_data.erase(k)
 
     if not dirty.is_empty():
         var first=dirty.keys()[0]
@@ -332,6 +335,23 @@ func stream_world_original(pos:Vector3):
 
     if found:
         build(nearest)
+
+func get_block(p:Vector3i)->int:
+    if p.y<0 or p.y>=HEIGHT:
+        return 0
+
+    if edits.has(p):
+        return int(edits[p])
+
+    var k=Vector2i(
+        floori(float(p.x)/SIZE),
+        floori(float(p.z)/SIZE)
+    )
+
+    if not chunk_data.has(k):
+        return 0
+
+    return int(chunk_data[k][index_at(p.x-k.x*SIZE,p.y,p.z-k.y*SIZE)])
 
 func change_block(p:Vector3i,b:int):
     if p.y<=0 or p.y>=HEIGHT-1:

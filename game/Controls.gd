@@ -14,7 +14,7 @@ const NAMES = {
     "fly": "Полёт / Хлеб",
     "down": "Вниз",
     "fire": "Огонь",
-    "weapon": "Оружие"
+    "weapon": "Инвентарь"
 }
 
 const RADII = {
