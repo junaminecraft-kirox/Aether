@@ -45,11 +45,11 @@ func make_site(x:int,z:int,type:String)->Dictionary:
         "base":clampi(natural_height(x,z),SEA+2,36)
     }
 
-func region_site(k:Vector2i):
+func region_site(k:Vector2i)->Dictionary:
     if regions.has(k):
         return regions[k]
 
-    var result=null
+    var result:Dictionary={}
     var center=Vector2(k.x*REGION+REGION/2.0,k.y*REGION+REGION/2.0)
 
     if center.length()>250.0:
@@ -66,8 +66,8 @@ func region_site(k:Vector2i):
     regions[k]=result
     return result
 
-# Постройка, в чьих границах (с запасом) лежит точка, или null.
-func site_at(x:int,z:int,extra:int=MARGIN):
+# Постройка, в чьих границах (с запасом) лежит точка, или пустой словарь.
+func site_at(x:int,z:int,extra:int=MARGIN)->Dictionary:
     if fixed_sites.is_empty():
         fixed_sites=[make_site(0,-90,"castle"),make_site(90,40,"village")]
 
@@ -77,10 +77,10 @@ func site_at(x:int,z:int,extra:int=MARGIN):
 
     var site=region_site(Vector2i(floori(float(x)/REGION),floori(float(z)/REGION)))
 
-    if site!=null and maxi(absi(x-site["x"]),absi(z-site["z"]))<=site["half"]+extra:
+    if not site.is_empty() and maxi(absi(x-site["x"]),absi(z-site["z"]))<=site["half"]+extra:
         return site
 
-    return null
+    return {}
 
 func stamp_structures(k:Vector2i,data:PackedByteArray)->PackedByteArray:
     var ox=k.x*SIZE
@@ -90,7 +90,7 @@ func stamp_structures(k:Vector2i,data:PackedByteArray)->PackedByteArray:
         for z in range(-1,SIZE+1):
             var site=site_at(ox+x,oz+z,0)
 
-            if site==null:
+            if site.is_empty():
                 continue
 
             var plan=Structures.blueprint(site["type"])
@@ -152,7 +152,7 @@ func carve_underground(data:PackedByteArray,ox:int,oz:int):
             var roof=h
 
             # Под постройками пещеры идут глубже.
-            if site_at(wx,wz,0)!=null:
+            if not site_at(wx,wz,0).is_empty():
                 roof=h-9
 
             # Под водой и у точки появления вход не прорезаем.
@@ -221,7 +221,7 @@ func calculate_height(x:int,z:int)->int:
     var natural=natural_height(x,z)
     var site=site_at(x,z)
 
-    if site==null:
+    if site.is_empty():
         return natural
 
     var distance=maxi(absi(x-site["x"]),absi(z-site["z"]))-site["half"]
@@ -390,7 +390,7 @@ func build(k:Vector2i):
                     var ax=ox+x+d.x
                     var az=oz+z+d.z
 
-                    if ny<height_at(ax,az)-2 and site_at(ax,az,0)==null:
+                    if ny<height_at(ax,az)-2 and site_at(ax,az,0).is_empty():
                         light*=0.55
 
                     if b==27:

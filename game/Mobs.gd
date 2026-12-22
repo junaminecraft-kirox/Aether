@@ -71,7 +71,7 @@ func try_spawn(kind: String):
     if not world.chunks.has(world.key_at(Vector3(x, 0, z))):
         return
 
-    if world.has_water(x, z) or world.site_at(x, z, 0) != null:
+    if world.has_water(x, z) or not world.site_at(x, z, 0).is_empty():
         return
 
     # Орки не появляются рядом с точкой старта.
@@ -100,7 +100,7 @@ func spawn_guards():
     var at = game.player.global_position
     var site = world.site_at(floori(at.x), floori(at.z), 20)
 
-    if site == null:
+    if site.is_empty():
         return
 
     var plan = world.Structures.blueprint(site["type"])

@@ -217,7 +217,7 @@ func open_chest(block: Vector3i):
 
     var site = game.world.site_at(block.x, block.z, 0)
 
-    if site == null:
+    if site.is_empty():
         game.notify("Сундук пуст", 1.5)
         return
 

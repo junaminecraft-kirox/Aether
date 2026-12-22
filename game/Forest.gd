@@ -718,7 +718,7 @@ static func generate(
                 continue
 
             # Деревья не растут сквозь постройки.
-            if world.site_at(wx, wz, 4) != null:
+            if not world.site_at(wx, wz, 4).is_empty():
                 continue
 
             if y >= height_limit - 7:
