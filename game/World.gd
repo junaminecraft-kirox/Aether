@@ -11,6 +11,78 @@ var edits={}
 var dirty={}
 var chunk_data={}
 const Items = preload("res://Items.gd")
+
+var cave_a=FastNoiseLite.new()
+var cave_b=FastNoiseLite.new()
+var water_material: Material
+
+
+# Вода есть только там, где дно ниже уровня моря.
+func has_water(x:int,z:int)->bool:
+    return height_at(x,z)<SEA
+
+func is_water(p:Vector3,level:float)->bool:
+    var x=floori(p.x)
+    var z=floori(p.z)
+
+    if not has_water(x,z):
+        return false
+
+    return p.y<SEA+level and p.y>height_at(x,z)-0.5
+
+func in_castle(x:int,z:int)->bool:
+    return absi(x-2)<=43 and absi(z+84)<=66
+
+func is_cave(x:int,y:int,z:int)->bool:
+    if absf(cave_a.get_noise_3d(x,y*1.6,z))>0.1:
+        return false
+
+    return absf(cave_b.get_noise_3d(x,y*1.6,z))<0.1
+
+# Жилы 2x2x2: чем ценнее руда, тем глубже и реже.
+func ore_at(x:int,y:int,z:int)->int:
+    if posmod(hash(Vector3i(x,y,z)),3)==0:
+        return 3
+
+    var roll=posmod(hash(Vector3i(floori(x/2.0),floori(y/2.0),floori(z/2.0))),1000)
+
+    if roll<8 and y<=12:
+        return 19
+
+    if roll<20 and y<=18:
+        return 18
+
+    if roll<36 and y<=28:
+        return 17
+
+    if roll<62 and y<=40:
+        return 16
+
+    if roll<97:
+        return 15
+
+    return 3
+
+func carve_underground(data:PackedByteArray,ox:int,oz:int):
+    for x in range(-1,SIZE+1):
+        for z in range(-1,SIZE+1):
+            var wx=ox+x
+            var wz=oz+z
+            var h=height_at(wx,wz)
+            var roof=h
+
+            # Под водой и у точки появления вход не прорезаем.
+            if h<=SEA+1 or Vector2(wx-2,wz-2).length()<16:
+                roof=h-5
+
+            for y in range(2,h+1):
+                var index=index_at(x,y,z)
+
+                if y<=roof and is_cave(wx,y,wz):
+                    data[index]=0
+                elif data[index]==3:
+                    data[index]=ore_at(wx,y,wz)
+
 var noise=FastNoiseLite.new()
 var detail=FastNoiseLite.new()
 var material=StandardMaterial3D.new()
@@ -44,6 +116,14 @@ func _ready():
     detail.seed=41922
     detail.frequency=0.055
     detail.fractal_octaves=3
+
+    cave_a.seed=9157
+    cave_a.frequency=0.035
+    cave_a.fractal_type=FastNoiseLite.FRACTAL_NONE
+
+    cave_b.seed=62011
+    cave_b.frequency=0.035
+    cave_b.fractal_type=FastNoiseLite.FRACTAL_NONE
 
     material.vertex_color_use_as_albedo=true
     material.roughness=0.96
@@ -102,6 +182,8 @@ func create_base_terrain(k:Vector2i)->PackedByteArray:
                     b=7
 
                 data[index_at(x,y,z)]=b
+
+    carve_underground(data,ox,oz)
 
     for x in range(-3,SIZE+3):
         for z in range(-3,SIZE+3):
@@ -203,6 +285,13 @@ func build(k:Vector2i):
                     elif d.y==0:
                         light*=0.88
 
+                    # В пещерах темнее, чем на поверхности.
+                    var ax=ox+x+d.x
+                    var az=oz+z+d.z
+
+                    if ny<height_at(ax,az)-2 and not in_castle(ax,az):
+                        light*=0.55
+
                     if b==5:
                         light*=0.9+random_at(
                             ox+x,oz+z)*0.22
@@ -231,9 +320,36 @@ func build(k:Vector2i):
 
     add_child(obj)
     obj.create_trimesh_collision()
+    add_water(obj,ox,oz)
 
     chunks[k]=obj
     dirty.erase(k)
+func add_water(obj:MeshInstance3D,ox:int,oz:int):
+    var st=SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var found=false
+    var level=SEA+0.75
+
+    for x in range(SIZE):
+        for z in range(SIZE):
+            if not has_water(ox+x,oz+z):
+                continue
+
+            found=true
+
+            for corner in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
+                st.set_normal(Vector3.UP)
+                st.add_vertex(Vector3(x+corner.x,level,z+corner.y))
+
+    if not found:
+        return
+
+    var surface=MeshInstance3D.new()
+    surface.mesh=st.commit()
+    surface.material_override=water_material
+    surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    obj.add_child(surface)
+
 func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
     var u=Vector3.RIGHT
 
@@ -272,10 +388,10 @@ func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
 
         st.set_uv(Vector2(
             (cell.x+lerpf(0.002,0.998,tx))/9.0,
-            (cell.y+lerpf(0.002,0.998,ty))/4.0
+            (cell.y+lerpf(0.002,0.998,ty))/float(Items.ROWS)
         ))
 
-        var brightness=clampf(light*shade,0.5,1.0)
+        var brightness=clampf(light*shade,0.3,1.0)
         var col=Color.WHITE*brightness
         col.a=1.0
 

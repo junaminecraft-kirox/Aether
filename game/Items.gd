@@ -7,6 +7,29 @@ const Forest = preload("res://Forest.gd")
 
 const SWORD_BASE = 100
 const MAX_STACK = 64
+const ROWS = 5
+
+# Свои текстуры: положи PNG с таким именем в папку game.
+const TEXTURES = {
+    110: "wood_pickaxe.png",
+    111: "stone_pickaxe.png",
+    112: "iron_pickaxe.png",
+    113: "silver_pickaxe.png",
+    114: "diamond_pickaxe.png",
+    115: "kotanium_pickaxe.png",
+    120: "wood_axe.png",
+    121: "stone_axe.png",
+    122: "iron_axe.png",
+    123: "silver_axe.png",
+    124: "diamond_axe.png",
+    125: "kotanium_axe.png",
+    200: "stick.png",
+    201: "coal.png",
+    202: "iron_ingot.png",
+    203: "silver_ingot.png",
+    204: "diamond.png",
+    205: "kotanium_ingot.png"
+}
 const PICKAXE_BASE = 110
 const AXE_BASE = 120
 
@@ -50,7 +73,12 @@ const BLOCKS = {
     11: {"name": "Еловая хвоя", "time": 0.35, "drop": 0},
     12: {"name": "Доски", "time": 1.6, "drop": 12},
     13: {"name": "Верстак", "time": 2.0, "drop": 13},
-    14: {"name": "Печь", "time": 4.5, "drop": 14}
+    14: {"name": "Печь", "time": 4.5, "drop": 14},
+    15: {"name": "Угольная руда", "time": 4.5, "drop": 201, "tier": 0},
+    16: {"name": "Железная руда", "time": 5.0, "drop": 16, "tier": 1},
+    17: {"name": "Серебряная руда", "time": 5.5, "drop": 17, "tier": 2},
+    18: {"name": "Алмазная руда", "time": 6.0, "drop": 204, "tier": 2},
+    19: {"name": "Котаниумовая руда", "time": 8.0, "drop": 19, "tier": 4}
 }
 
 const SWORDS = [
@@ -88,7 +116,19 @@ static func exists(id: int) -> bool:
 
 
 static func needs_pickaxe(block: int) -> bool:
-    return block == 3 or block == FURNACE
+    return block == 3 or block == FURNACE or is_ore(block)
+
+
+static func is_ore(block: int) -> bool:
+    return block >= 15 and block <= 19
+
+
+# Можно ли добыть руду тем, что в руке.
+static func can_harvest(block: int, held: int) -> bool:
+    if not is_ore(block):
+        return true
+
+    return is_pickaxe(held) and held - PICKAXE_BASE >= int(BLOCKS[block]["tier"])
 
 
 # Время добычи блока с учётом инструмента в руке.
@@ -150,6 +190,9 @@ static func all_ids() -> Array:
 
 # Клетка атласа (столбец, ряд) для грани: face = 1 верх, 0 бок, -1 низ.
 static func tile(id: int, face: int) -> Vector2i:
+    if is_ore(id):
+        return Vector2i(id - 15, 4)
+
     if id == PLANKS:
         return Vector2i(0, 3)
 
@@ -195,7 +238,7 @@ static func atlas() -> Texture2D:
     var source = Forest.atlas().get_image()
     source.convert(Image.FORMAT_RGBA8)
 
-    var image = Image.create(144, 64, false, Image.FORMAT_RGBA8)
+    var image = Image.create(144, ROWS * 16, false, Image.FORMAT_RGBA8)
     image.blit_rect(source, Rect2i(0, 0, 144, 48), Vector2i.ZERO)
 
     var random = RandomNumberGenerator.new()
@@ -228,12 +271,77 @@ static func atlas() -> Texture2D:
 
                 image.set_pixel(column * 16 + x, 48 + y, color)
 
+    # Ряд руд: камень с цветными вкраплениями.
+    var ore_colors = ["202024", "e0a47a", "f2f8ff", "55e6d8", "a44cff"]
+    var spots = [Vector2i(2, 2), Vector2i(10, 1), Vector2i(6, 6), Vector2i(12, 8), Vector2i(2, 10), Vector2i(8, 12)]
+
+    for column in range(5):
+        for x in range(16):
+            for y in range(16):
+                var color = Color("7d8287").darkened(random.randf() * 0.14)
+                image.set_pixel(column * 16 + x, 64 + y, color)
+
+        for spot in spots:
+            var ore = Color(ore_colors[column])
+            var origin = Vector2i(column * 16, 64) + spot
+            image.fill_rect(Rect2i(origin, Vector2i(3, 2)), ore)
+            image.fill_rect(Rect2i(origin + Vector2i(1, 1), Vector2i(2, 2)), ore.darkened(0.2))
+
     extended_atlas = ImageTexture.create_from_image(image)
     return extended_atlas
 
 
 # Нарисованные кодом значки инструментов и материалов.
+static func custom_image(id: int) -> Image:
+    if not TEXTURES.has(id):
+        return null
+
+    var path = "res://" + TEXTURES[id]
+
+    if not ResourceLoader.exists(path):
+        return null
+
+    var texture = load(path)
+
+    if not texture is Texture2D:
+        return null
+
+    var image = texture.get_image()
+
+    if image == null or image.is_empty():
+        return null
+
+    if image.is_compressed() and image.decompress() != OK:
+        return null
+
+    image.convert(Image.FORMAT_RGBA8)
+    var longest = maxi(image.get_width(), image.get_height())
+
+    if longest > 32:
+        image.resize(
+            maxi(1, int(image.get_width() * 32.0 / longest)),
+            maxi(1, int(image.get_height() * 32.0 / longest)),
+            Image.INTERPOLATE_NEAREST
+        )
+
+    # У картинки с чёрным фоном без прозрачности убираем фон.
+    if image.detect_alpha() == Image.ALPHA_NONE:
+        for y in range(image.get_height()):
+            for x in range(image.get_width()):
+                var color = image.get_pixel(x, y)
+
+                if color.r < 0.035 and color.g < 0.035 and color.b < 0.035:
+                    image.set_pixel(x, y, Color(0, 0, 0, 0))
+
+    return image
+
+
 static func item_image(id: int) -> Image:
+    var custom = custom_image(id)
+
+    if custom != null:
+        return custom
+
     var image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
     var wood = Color("8a5a30")
 

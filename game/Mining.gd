@@ -96,15 +96,25 @@ func _physics_process(delta):
         reset()
         return
 
-    if not has_target or block != target:
+    var held = game.get_meta("aether_inventory").held_id()
+    var fresh = not has_target or block != target
+
+    if fresh:
         target = block
         has_target = true
         progress = 0.0
 
+    # Руду слабой киркой не портим, а подсказываем.
+    if not Items.can_harvest(id, held):
+        if fresh:
+            game.notify("Нужна кирка получше", 2.0)
+
+        progress = 0.0
+        return
+
     if combat.hand.swing <= 0.1:
         combat.hand.attack()
 
-    var held = game.get_meta("aether_inventory").held_id()
     progress += delta / Items.mine_time(id, held)
 
     if progress >= 1.0:

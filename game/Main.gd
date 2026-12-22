@@ -59,10 +59,11 @@ func _ready():
     create_player()
     load_game()
 
+    create_water()
+
     var start=world.key_at(player.position)
     world.build(start)
 
-    create_water()
     create_crystals()
     create_ui()
 
@@ -154,9 +155,8 @@ func create_water():
     water.mesh=plane
     water.material_override=material
     water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    water.position.y=world.SEA+0.75
-
-    add_child(water)
+    # Поверхность воды строит каждый чанк сам.
+    world.water_material=material
 
 func create_crystals():
     for i in range(targets.size()):
@@ -247,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.8   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.9   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -576,7 +576,7 @@ func _physics_process(dt):
     player.velocity.x=dir.x*aether_movement_speed()
     player.velocity.z=dir.z*aether_movement_speed()
 
-    if player.position.y<world.SEA+0.35:
+    if world.is_water(player.position,0.35):
         player.velocity.y=lerpf(
             player.velocity.y,
             3.1,dt*5.0)
@@ -587,7 +587,7 @@ func _physics_process(dt):
         player.velocity.y-=20.5*dt
 
     if jump_request:
-        if player.is_on_floor() or player.position.y<world.SEA+0.6:
+        if player.is_on_floor() or world.is_water(player.position,0.6):
             player.velocity.y=8.1
         jump_request=false
 
@@ -699,8 +699,6 @@ func _process(dt):
 
     world.update_world(player.position)
 
-    water.position.x=player.position.x
-    water.position.z=player.position.z
 
     for crystal in crystals:
         crystal.rotation.y+=dt*1.4

@@ -13,6 +13,16 @@ func setup(parent_game, item_id: int):
     game = parent_game
     id = item_id
 
+    # Уголь и алмаз выпадают значком, а не кубиком.
+    if not Items.is_block(id):
+        var sprite = Sprite3D.new()
+        sprite.texture = Items.item_icon(id)
+        sprite.pixel_size = 0.35 / maxf(1.0, sprite.texture.get_width())
+        sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+        add_child(sprite)
+        return
+
     var st = SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -25,7 +35,7 @@ func setup(parent_game, item_id: int):
 
         for i in [0, 1, 2, 0, 2, 3]:
             st.set_normal(n)
-            st.set_uv(Vector2((cell.x + uvs[i].x) / 9.0, (cell.y + uvs[i].y) / 4.0))
+            st.set_uv(Vector2((cell.x + uvs[i].x) / 9.0, (cell.y + uvs[i].y) / float(Items.ROWS)))
             st.add_vertex((n + corners[i]) * 0.14)
 
     var material = StandardMaterial3D.new()

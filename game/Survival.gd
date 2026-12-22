@@ -171,7 +171,7 @@ func draw_hud():
             Color(1.0, 0.0, 0.0, flash * 0.25)
         )
 
-    if game.camera.global_position.y < game.world.SEA + 0.75:
+    if game.world.is_water(game.camera.global_position, 0.75):
         canvas.draw_rect(
             Rect2(Vector2.ZERO, size),
             Color(0.02, 0.25, 0.48, 0.23)
@@ -371,7 +371,7 @@ func _physics_process(delta):
 
     var height = game.player.global_position.y
 
-    if height < game.world.SEA + 0.7 or protection > 0.0:
+    if game.world.is_water(game.player.global_position, 0.7) or protection > 0.0:
         falling = false
 
     elif game.player.is_on_floor():
@@ -394,7 +394,7 @@ func _physics_process(delta):
     if dead:
         return
 
-    if game.camera.global_position.y < game.world.SEA + 0.75:
+    if game.world.is_water(game.camera.global_position, 0.75):
         air = maxf(0.0, air - delta)
 
         if air <= 0.0:
@@ -422,7 +422,7 @@ func _physics_process(delta):
             if atmosphere.crouching:
                 consumption = 0.004
 
-    if height < game.world.SEA + 0.35:
+    if game.world.is_water(game.player.global_position, 0.35):
         consumption += 0.012
 
     hunger = maxf(0.0, hunger - consumption * delta)

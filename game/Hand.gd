@@ -390,7 +390,7 @@ func create_block(id:int):
 
             var uv=Vector2(
                 (cell.x+lerpf(0.02,0.98,tx))/9.0,
-                (cell.y+lerpf(0.02,0.98,ty))/4.0
+                (cell.y+lerpf(0.02,0.98,ty))/float(Items.ROWS)
             )
 
             st.set_uv(uv)
@@ -431,23 +431,61 @@ func equip_tool(id:int):
 
 func create_tool(id:int):
     var image=Items.item_image(id)
-    var model=Node3D.new()
-    item_root.add_child(model)
-    var pixel=0.2/16.0
+    var w=image.get_width()
+    var h=image.get_height()
+    var pixels=[]
+    var low=Vector2(w,h)
+    var high=Vector2.ZERO
 
-    for x in range(16):
-        for y in range(16):
+    for y in range(h):
+        for x in range(w):
             var color=image.get_pixel(x,y)
 
-            if color.a>0.5:
-                box(
-                    model,
-                    Vector3((x-3)*pixel,(12-y)*pixel,0.0),
-                    Vector3(pixel,pixel,0.012),
-                    color
-                )
+            if color.a>0.45:
+                color.a=1.0
+                pixels.append([x,y,color])
+                low=Vector2(minf(low.x,x),minf(low.y,y))
+                high=Vector2(maxf(high.x,x),maxf(high.y,y))
 
-    model.rotation_degrees=Vector3(-12,-24,10)
+    var model=Node3D.new()
+    item_root.add_child(model)
+
+    if not pixels.is_empty():
+        var longest=maxf(high.x-low.x,high.y-low.y)+1.0
+        var pixel=0.32/longest
+
+        # Держим за низ рукояти: в текстуре он слева внизу.
+        var grip_x=lerpf(low.x,high.x,0.15)
+        var grip_y=lerpf(low.y,high.y,0.85)
+
+        var voxel=BoxMesh.new()
+        voxel.size=Vector3(pixel*1.03,pixel*1.03,pixel)
+
+        var mat=StandardMaterial3D.new()
+        mat.vertex_color_use_as_albedo=true
+        mat.roughness=0.6
+        voxel.material=mat
+
+        var mm=MultiMesh.new()
+        mm.transform_format=MultiMesh.TRANSFORM_3D
+        mm.use_colors=true
+        mm.mesh=voxel
+        mm.instance_count=pixels.size()
+
+        for i in range(pixels.size()):
+            var data=pixels[i]
+            # Отражаем по горизонтали: головка смотрит к центру экрана.
+            var point=Vector3((grip_x-data[0])*pixel,(grip_y-data[1])*pixel,0.0)
+            mm.set_instance_transform(i,Transform3D(Basis.IDENTITY,point))
+            mm.set_instance_color(i,data[2])
+
+        var obj=MultiMeshInstance3D.new()
+        obj.multimesh=mm
+        obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        model.add_child(obj)
+
+    model.position=Vector3(0.018,-0.004,0.0)
+    model.rotation_degrees=Vector3(-5,45,12)
     model.visible=false
     tool_models[id]=model
 
