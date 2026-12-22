@@ -7,7 +7,8 @@ const Drop = preload("res://Drop.gd")
 const STATS = {
     "sheep": {"name": "Овца", "hp": 10, "speed": 1.3, "height": 1.1},
     "cow": {"name": "Корова", "hp": 14, "speed": 1.2, "height": 1.3},
-    "orc": {"name": "Орк", "hp": 24, "speed": 2.9, "height": 1.8}
+    "orc": {"name": "Орк", "hp": 24, "speed": 2.9, "height": 1.8},
+    "villager": {"name": "Житель", "hp": 16, "speed": 1.1, "height": 1.8}
 }
 
 var game
@@ -24,6 +25,9 @@ var walk = 0.0
 var limbs = []
 var paints = []
 var label: Label3D
+var home = Vector3.ZERO
+
+signal died
 
 
 func setup(parent_game, mob_kind: String):
@@ -45,6 +49,8 @@ func setup(parent_game, mob_kind: String):
 
     if kind == "orc":
         build_orc()
+    elif kind == "villager":
+        build_villager()
     else:
         build_animal()
 
@@ -123,6 +129,21 @@ func build_orc():
     part(arm, Vector3(0, -0.68, -0.68), Vector3(0.24, 0.24, 0.24), "777b80")
 
 
+func build_villager():
+    var robes = ["6a4a8a", "3f7a55", "8a5a30", "3d6fa8"]
+    var robe = robes[randi() % robes.size()]
+    part(self, Vector3(0, 0.95, 0), Vector3(0.55, 0.9, 0.34), robe)
+    part(self, Vector3(0, 1.63, 0), Vector3(0.44, 0.46, 0.42), "d9a882")
+    part(self, Vector3(0, 1.89, 0.02), Vector3(0.48, 0.1, 0.46), "5a3c25")
+    part(self, Vector3(0, 1.56, -0.25), Vector3(0.1, 0.18, 0.1), "c58f6c")
+
+    for side in [-1.0, 1.0]:
+        part(self, Vector3(side * 0.11, 1.68, -0.22), Vector3(0.07, 0.07, 0.02), "2a5a3a")
+        limb(Vector3(side * 0.14, 0.52, 0), Vector3(0.2, 0.52, 0.22), "3a2a1c")
+
+    part(self, Vector3(0, 1.08, -0.22), Vector3(0.62, 0.18, 0.18), robe)
+
+
 func center() -> Vector3:
     return global_position + Vector3(0, STATS[kind]["height"] * 0.6, 0)
 
@@ -161,7 +182,7 @@ func die():
     elif kind == "sheep":
         loot = [Items.WOOL, Items.RAW_MEAT]
 
-    else:
+    elif kind == "orc":
         loot = [Items.IRON if randf() < 0.3 else Items.COAL]
 
     for id in loot:
@@ -170,6 +191,7 @@ func die():
         game.add_child(drop)
         drop.global_position = global_position + Vector3(randf_range(-0.3, 0.3), 0.6, randf_range(-0.3, 0.3))
 
+    died.emit()
     queue_free()
 
 
@@ -229,6 +251,14 @@ func _physics_process(delta):
 
         if heading == Vector3.ZERO:
             heading = Vector3.FORWARD
+
+    # Жители не уходят далеко от деревни.
+    if home != Vector3.ZERO and kind == "villager" and panic <= 0.0:
+        var back = home - global_position
+        back.y = 0.0
+
+        if back.length() > 12.0:
+            heading = back.normalized()
 
     # Без погони в воду не заходят.
     var ahead = global_position + heading

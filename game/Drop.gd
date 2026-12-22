@@ -40,6 +40,7 @@ func setup(parent_game, item_id: int):
 
     var material = StandardMaterial3D.new()
     material.albedo_texture = Items.atlas()
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
     material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
 

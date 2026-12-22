@@ -410,6 +410,7 @@ func create_block(id:int):
 
     if has_atlas:
         mat.albedo_texture=Items.atlas()
+        mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
     obj.material_override=mat

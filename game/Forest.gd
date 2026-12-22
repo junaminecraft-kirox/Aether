@@ -717,6 +717,10 @@ static func generate(
             if y <= world.SEA + 1:
                 continue
 
+            # Деревья не растут сквозь постройки.
+            if world.site_at(wx, wz, 4) != null:
+                continue
+
             if y >= height_limit - 7:
                 continue
 

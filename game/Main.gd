@@ -247,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.10   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.11   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -501,13 +501,17 @@ func try_use_block() -> bool:
     var block=Vector3i(point.floor())
     var id=world.get_block(block)
 
-    if id!=13 and id!=14:
+    if id!=13 and id!=14 and id!=29:
         return false
 
     var inventory=get_meta("aether_inventory",null)
 
     if not is_instance_valid(inventory) or inventory.is_creative():
         notify("Крафт работает в выживании",2.0)
+        return true
+
+    if id==29:
+        get_meta("aether_crafting").open_chest(block)
         return true
 
     get_meta("aether_crafting").open("table" if id==13 else "furnace",block)
@@ -614,6 +618,14 @@ func _physics_process(dt):
         if player.is_on_floor() or world.is_water(player.position,0.6):
             player.velocity.y=8.1
         jump_request=false
+
+    # Авто-прыжок на ступеньку в один блок.
+    if player.is_on_floor() and movement.length()>0.3:
+        var step=Vector3(dir.x,0,dir.z).normalized()*0.6
+        var foot=Vector3i((player.position+step+Vector3(0,0.3,0)).floor())
+
+        if world.get_block(foot)!=0 and world.get_block(foot+Vector3i.UP)==0 and world.get_block(foot+Vector3i(0,2,0))==0:
+            player.velocity.y=7.4
 
     var modes04 = get_meta("aether_game_modes", null)
     if is_instance_valid(modes04) and modes04.is_flying():

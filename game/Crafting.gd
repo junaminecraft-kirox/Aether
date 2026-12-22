@@ -34,6 +34,7 @@ var page = 0
 var furnace_pos = Vector3i.ZERO
 var furnaces: Dictionary = {}
 var save_timer = 0.0
+var looted: Dictionary = {}
 
 
 func _ready():
@@ -54,11 +55,13 @@ func _ready():
 
     if cfg.load(SAVE_PATH) == OK:
         furnaces = cfg.get_value("furnaces", "all", {})
+        looted = cfg.get_value("furnaces", "looted", {})
 
 
 func save_furnaces():
     var cfg = ConfigFile.new()
     cfg.set_value("furnaces", "all", furnaces)
+    cfg.set_value("furnaces", "looted", looted)
     cfg.save(SAVE_PATH)
 
 
@@ -99,6 +102,14 @@ func recipes() -> Array:
 
     if mode == "table":
         result.append([14, 1, {3: 8}])
+        result.append([20, 4, {3: 4}])
+        result.append([35, 4, {3: 2}])
+        result.append([22, 4, {12: 4, Items.COAL: 1}])
+        result.append([23, 2, {6: 2, Items.COAL: 1}])
+        result.append([27, 2, {Items.COAL: 1, Items.STICK: 1}])
+        result.append([31, 1, {Items.WOOL: 3, 12: 3}])
+        result.append([37, 1, {Items.WOOL: 4}])
+        result.append([30, 8, {Items.IRON: 3}])
         var materials = [12, 3, Items.IRON, Items.SILVER, Items.DIAMOND, Items.KOTANIUM]
 
         for tier in range(6):
@@ -194,6 +205,40 @@ func break_furnace(block: Vector3i):
         inventory().add_item(id, data["ready"][id])
 
     furnaces.erase(block)
+    save_furnaces()
+
+
+# Сундук постройки отдаёт добычу один раз.
+func open_chest(block: Vector3i):
+    # Сундуки, поставленные игроком, пустые.
+    if looted.has(block) or game.world.edits.has(block):
+        game.notify("Сундук пуст", 1.5)
+        return
+
+    var site = game.world.site_at(block.x, block.z, 0)
+
+    if site == null:
+        game.notify("Сундук пуст", 1.5)
+        return
+
+    looted[block] = true
+    var table = [[Items.COOKED_MEAT, 1, 3], [Items.COAL, 1, 4], [12, 3, 8], [Items.STICK, 2, 6]]
+
+    if site["type"] == "castle":
+        table = [[Items.IRON, 1, 4], [Items.SILVER, 0, 3], [Items.DIAMOND, 0, 2], [Items.COOKED_MEAT, 1, 3], [Items.KOTANIUM, -3, 1]]
+
+    var found = []
+
+    for entry in table:
+        var count = randi_range(entry[1], entry[2])
+
+        if count > 0:
+            var left = inventory().add_item(entry[0], count)
+
+            if left < count:
+                found.append("%s x%d" % [Items.title(entry[0]), count - left])
+
+    game.notify("Найдено: " + ", ".join(found) if not found.is_empty() else "Инвентарь полон", 4.0)
     save_furnaces()
 
 

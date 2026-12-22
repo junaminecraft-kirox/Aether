@@ -12,6 +12,8 @@ var combat
 var list = []
 var spawn_timer = 1.0
 var cooldown = 0.0
+var guards: Dictionary = {}
+var slain: Dictionary = {}
 
 
 func _ready():
@@ -29,7 +31,7 @@ func count(kind: String) -> int:
     var total = 0
 
     for mob in alive():
-        if mob.kind == kind:
+        if mob.kind == kind and mob.home == Vector3.ZERO:
             total += 1
 
     return total
@@ -52,6 +54,8 @@ func _process(delta):
         if mob.global_position.distance_to(game.player.global_position) > 55.0:
             mob.queue_free()
 
+    spawn_guards()
+
     for kind in LIMITS:
         if count(kind) < LIMITS[kind]:
             try_spawn(kind)
@@ -67,7 +71,7 @@ func try_spawn(kind: String):
     if not world.chunks.has(world.key_at(Vector3(x, 0, z))):
         return
 
-    if world.has_water(x, z) or world.in_castle(x, z):
+    if world.has_water(x, z) or world.site_at(x, z, 0) != null:
         return
 
     # Орки не появляются рядом с точкой старта.
@@ -88,6 +92,43 @@ func try_spawn(kind: String):
     game.add_child(mob)
     mob.global_position = Vector3(x + 0.5, y + 1.1, z + 0.5)
     list.append(mob)
+
+
+# Стража замков и жители деревень стоят на своих местах.
+func spawn_guards():
+    var world = game.world
+    var at = game.player.global_position
+    var site = world.site_at(floori(at.x), floori(at.z), 20)
+
+    if site == null:
+        return
+
+    var plan = world.Structures.blueprint(site["type"])
+    var kind = "orc" if site["type"] == "castle" else "villager"
+
+    for i in range(plan["guards"].size()):
+        var key = "%d:%d:%d" % [site["x"], site["z"], i]
+
+        if slain.has(key) or (guards.has(key) and is_instance_valid(guards[key])):
+            continue
+
+        var local = plan["guards"][i]
+        var point = Vector3(site["x"] + local.x + 0.5, site["base"] + local.y + 0.1, site["z"] + local.z + 0.5)
+
+        if point.distance_to(at) < 7.0 or point.distance_to(at) > 45.0:
+            continue
+
+        if not world.chunks.has(world.key_at(point)):
+            continue
+
+        var mob = Mob.new()
+        mob.setup(game, kind)
+        mob.home = point
+        mob.died.connect(func(): slain[key] = true)
+        game.add_child(mob)
+        mob.global_position = point
+        guards[key] = mob
+        list.append(mob)
 
 
 # Ближайший моб под прицелом, не закрытый блоками.

@@ -7,7 +7,7 @@ const Forest = preload("res://Forest.gd")
 
 const SWORD_BASE = 100
 const MAX_STACK = 64
-const ROWS = 5
+const ROWS = 8
 
 # Свои текстуры: положи PNG с таким именем в папку game.
 const TEXTURES = {
@@ -87,7 +87,26 @@ const BLOCKS = {
     16: {"name": "Железная руда", "time": 5.0, "drop": 16, "tier": 1},
     17: {"name": "Серебряная руда", "time": 5.5, "drop": 17, "tier": 2},
     18: {"name": "Алмазная руда", "time": 6.0, "drop": 204, "tier": 2},
-    19: {"name": "Котаниумовая руда", "time": 8.0, "drop": 19, "tier": 4}
+    19: {"name": "Котаниумовая руда", "time": 8.0, "drop": 19, "tier": 4},
+    20: {"name": "Каменный кирпич", "time": 4.5, "drop": 20},
+    21: {"name": "Замшелый кирпич", "time": 4.5, "drop": 21},
+    22: {"name": "Тёмные доски", "time": 1.8, "drop": 22},
+    23: {"name": "Стекло", "time": 0.5, "drop": 23},
+    24: {"name": "Черепица", "time": 2.0, "drop": 24},
+    25: {"name": "Красный ковёр", "time": 0.6, "drop": 25},
+    26: {"name": "Книжная полка", "time": 1.8, "drop": 26},
+    27: {"name": "Фонарь", "time": 0.8, "drop": 27},
+    28: {"name": "Бочка", "time": 1.8, "drop": 28},
+    29: {"name": "Сундук", "time": 1.8, "drop": 29},
+    30: {"name": "Железная решётка", "time": 5.0, "drop": 30},
+    31: {"name": "Кровать", "time": 1.0, "drop": 31},
+    32: {"name": "Знамя", "time": 0.6, "drop": 32},
+    33: {"name": "Сено", "time": 0.8, "drop": 33},
+    34: {"name": "Золотой блок", "time": 4.0, "drop": 34},
+    35: {"name": "Булыжник", "time": 4.0, "drop": 35},
+    36: {"name": "Мрамор", "time": 4.5, "drop": 36},
+    37: {"name": "Белая ткань", "time": 0.8, "drop": 37},
+    38: {"name": "Пшеница", "time": 0.3, "drop": 38}
 }
 
 const SWORDS = [
@@ -125,7 +144,11 @@ static func exists(id: int) -> bool:
 
 
 static func needs_pickaxe(block: int) -> bool:
-    return block == 3 or block == FURNACE or is_ore(block)
+    return block in [3, FURNACE, 20, 21, 30, 34, 35, 36] or is_ore(block)
+
+
+static func is_clear(block: int) -> bool:
+    return block in [23, 30, 38]
 
 
 static func is_ore(block: int) -> bool:
@@ -147,7 +170,7 @@ static func mine_time(block: int, held: int) -> float:
     if needs_pickaxe(block) and is_pickaxe(held):
         return time / SPEEDS[held - PICKAXE_BASE]
 
-    if block in [4, 8, 10, PLANKS, TABLE] and is_axe(held):
+    if block in [4, 8, 10, PLANKS, TABLE, 22, 26, 28, 29] and is_axe(held):
         return time / SPEEDS[held - AXE_BASE]
 
     return time
@@ -201,6 +224,18 @@ static func all_ids() -> Array:
 static func tile(id: int, face: int) -> Vector2i:
     if is_ore(id):
         return Vector2i(id - 15, 4)
+
+    if id >= 20:
+        if id == 26 and face != 0:
+            return Vector2i(0, 3)
+
+        if id == 28 and face != 0:
+            return Vector2i(2, 5)
+
+        if id == 31 and face <= 0:
+            return Vector2i(2, 5)
+
+        return Vector2i((id - 20) % 9, 5 + int((id - 20) / 9))
 
     if id == PLANKS:
         return Vector2i(0, 3)
@@ -296,8 +331,103 @@ static func atlas() -> Texture2D:
             image.fill_rect(Rect2i(origin, Vector2i(3, 2)), ore)
             image.fill_rect(Rect2i(origin + Vector2i(1, 1), Vector2i(2, 2)), ore.darkened(0.2))
 
+    for id in range(20, 39):
+        paint_block(image, id, random)
+
     extended_atlas = ImageTexture.create_from_image(image)
     return extended_atlas
+
+
+static func paint_block(image: Image, id: int, random: RandomNumberGenerator):
+    var origin = Vector2i((id - 20) % 9, 5 + int((id - 20) / 9)) * 16
+    var bases = {
+        20: "8c9096", 21: "7f877c", 22: "5a3c25", 23: "bfe8ff", 24: "a33f32",
+        25: "a82f35", 26: "7a5433", 27: "ffd56a", 28: "8b5d32", 29: "9a6a2f",
+        30: "55595f", 31: "b5343c", 32: "8e1f2f", 33: "d6b440", 34: "f2c438",
+        35: "777a7e", 36: "e6e4dd", 37: "ece9e2", 38: "d9b84a"
+    }
+
+    for x in range(16):
+        for y in range(16):
+            var color = Color(bases[id]).darkened(random.randf() * 0.1)
+
+            match id:
+                20, 21:
+                    var shift = 4 if int(y / 4) % 2 == 0 else 12
+                    if y % 4 == 3 or x % 16 == shift:
+                        color = color.darkened(0.32)
+                    if id == 21 and random.randf() < 0.3:
+                        color = Color("56803a").darkened(random.randf() * 0.2)
+                22:
+                    if y % 4 == 3:
+                        color = color.darkened(0.35)
+                23:
+                    var edge = x == 0 or y == 0 or x == 15 or y == 15
+                    if edge or x == 8 or y == 8:
+                        color = Color("6b5a3c")
+                    elif x + y != 6 and x + y != 7:
+                        color = Color(0, 0, 0, 0)
+                24:
+                    if y % 4 == 3 or (x + int(y / 4) * 2) % 4 == 0:
+                        color = color.darkened(0.28)
+                25:
+                    if x == 1 or x == 14 or y == 1 or y == 14:
+                        color = Color("d9a83c")
+                26:
+                    if y % 8 >= 1 and y % 8 <= 6 and x > 0 and x < 15:
+                        var books = ["b5343c", "3d6fa8", "4f8a4a", "d9a83c", "7b4a92"]
+                        color = Color(books[(x * 3 + int(y / 8)) % 5]).darkened(0.25 if x % 2 == 0 else 0.0)
+                27:
+                    if x < 3 or x > 12 or y < 3 or y > 12 or x == 8:
+                        color = Color("4a3a28")
+                28:
+                    if y == 2 or y == 13:
+                        color = Color("4b4f55")
+                    elif x % 4 == 3:
+                        color = color.darkened(0.3)
+                29:
+                    if x == 0 or x == 15 or y == 0 or y == 5 or y == 15:
+                        color = Color("3d2a17")
+                    if x >= 7 and x <= 8 and y >= 4 and y <= 8:
+                        color = Color("f2d25a")
+                30:
+                    if x % 5 != 1 and y != 1 and y != 14:
+                        color = Color(0, 0, 0, 0)
+                31:
+                    if y < 4:
+                        color = Color("f1eee6")
+                32:
+                    var emblem = absi(x - 8) + absi(y - 7) <= 4
+                    if emblem or x == 1 or x == 14:
+                        color = Color("e3b640")
+                33:
+                    if y == 4 or y == 11:
+                        color = Color("8a5a30")
+                    elif x % 3 == 0:
+                        color = color.darkened(0.18)
+                34:
+                    if x == 0 or y == 0 or x == 15 or y == 15:
+                        color = color.darkened(0.25)
+                    elif x + y < 9:
+                        color = color.lightened(0.25)
+                35:
+                    if int((x + 2) / 5 + (y + 1) / 5 * 3) % 3 == 0:
+                        color = color.darkened(0.18)
+                    if x % 5 == 0 or y % 5 == 0:
+                        color = color.darkened(0.2)
+                36:
+                    if (x + y * 2) % 13 == 0:
+                        color = color.darkened(0.15)
+                38:
+                    var stalk = x % 4 == 1 or x % 4 == 2
+                    if not stalk or (y < 6 and x % 4 == 2):
+                        color = Color(0, 0, 0, 0)
+                    elif y > 7:
+                        color = Color("7d9a3a")
+
+            image.set_pixel(origin.x + x, origin.y + y, color)
+
+
 
 
 # Нарисованные кодом значки инструментов и материалов.

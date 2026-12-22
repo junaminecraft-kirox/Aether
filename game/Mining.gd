@@ -123,6 +123,10 @@ func _physics_process(delta):
     progress += delta / Items.mine_time(id, held)
 
     if progress >= 1.0:
+        # Сломанный сундук сначала отдаёт содержимое.
+        if id == 29:
+            game.get_meta("aether_crafting").open_chest(block)
+
         game.world.change_block(block, 0)
         spawn_drop(block, Items.drop_for(id, held))
 

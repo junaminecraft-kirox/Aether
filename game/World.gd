@@ -30,8 +30,88 @@ func is_water(p:Vector3,level:float)->bool:
 
     return p.y<SEA+level and p.y>height_at(x,z)-0.5
 
-func in_castle(x:int,z:int)->bool:
-    return absi(x-2)<=43 and absi(z+84)<=66
+const Structures = preload("res://Structures.gd")
+const REGION = 224
+const MARGIN = 14
+
+var regions: Dictionary = {}
+var fixed_sites: Array = []
+
+# Один замок и одна деревня всегда недалеко от старта.
+func make_site(x:int,z:int,type:String)->Dictionary:
+    return {
+        "x":x, "z":z, "type":type,
+        "half":Structures.half_of(type),
+        "base":clampi(natural_height(x,z),SEA+2,36)
+    }
+
+func region_site(k:Vector2i):
+    if regions.has(k):
+        return regions[k]
+
+    var result=null
+    var center=Vector2(k.x*REGION+REGION/2.0,k.y*REGION+REGION/2.0)
+
+    if center.length()>250.0:
+        var seed_value=absi(hash(Vector3i(k.x,k.y,7741)))
+
+        if seed_value%100<80:
+            var x=int(center.x)+seed_value%81-40
+            var z=int(center.y)+int(seed_value/97.0)%81-40
+
+            if natural_height(x,z)>=SEA:
+                var type="castle" if int(seed_value/7.0)%2==0 else "village"
+                result=make_site(x,z,type)
+
+    regions[k]=result
+    return result
+
+# Постройка, в чьих границах (с запасом) лежит точка, или null.
+func site_at(x:int,z:int,extra:int=MARGIN):
+    if fixed_sites.is_empty():
+        fixed_sites=[make_site(0,-90,"castle"),make_site(90,40,"village")]
+
+    for site in fixed_sites:
+        if maxi(absi(x-site["x"]),absi(z-site["z"]))<=site["half"]+extra:
+            return site
+
+    var site=region_site(Vector2i(floori(float(x)/REGION),floori(float(z)/REGION)))
+
+    if site!=null and maxi(absi(x-site["x"]),absi(z-site["z"]))<=site["half"]+extra:
+        return site
+
+    return null
+
+func stamp_structures(k:Vector2i,data:PackedByteArray)->PackedByteArray:
+    var ox=k.x*SIZE
+    var oz=k.y*SIZE
+
+    for x in range(-1,SIZE+1):
+        for z in range(-1,SIZE+1):
+            var site=site_at(ox+x,oz+z,0)
+
+            if site==null:
+                continue
+
+            var plan=Structures.blueprint(site["type"])
+            var half=plan["half"]
+            var size=plan["size"]
+            var column=ox+x-site["x"]+half+size*(oz+z-site["z"]+half)
+            var bottom=site["base"]-Structures.DEPTH
+
+            for ly in range(Structures.HEIGHT):
+                var id=plan["data"][column+size*size*ly]
+                var y=bottom+ly
+
+                if id==Structures.KEEP or y<1 or y>=HEIGHT-1:
+                    continue
+
+                if edits.has(Vector3i(ox+x,y,oz+z)):
+                    continue
+
+                data[index_at(x,y,z)]=id
+
+    return data
 
 func is_cave(x:int,y:int,z:int)->bool:
     if absf(cave_a.get_noise_3d(x,y*1.6,z))>0.1:
@@ -70,6 +150,10 @@ func carve_underground(data:PackedByteArray,ox:int,oz:int):
             var wz=oz+z
             var h=height_at(wx,wz)
             var roof=h
+
+            # Под постройками пещеры идут глубже.
+            if site_at(wx,wz,0)!=null:
+                roof=h-9
 
             # Под водой и у точки появления вход не прорезаем.
             if h<=SEA+1 or Vector2(wx-2,wz-2).length()<16:
@@ -130,8 +214,24 @@ func _ready():
     material.albedo_texture=Items.atlas()
     material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
     material.metallic=0.0
+    material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 
+# Под постройками земля выровнена, вокруг плавный склон.
 func calculate_height(x:int,z:int)->int:
+    var natural=natural_height(x,z)
+    var site=site_at(x,z)
+
+    if site==null:
+        return natural
+
+    var distance=maxi(absi(x-site["x"]),absi(z-site["z"]))-site["half"]
+
+    if distance<=0:
+        return site["base"]
+
+    return int(round(lerpf(site["base"],natural,float(distance)/MARGIN)))
+
+func natural_height(x:int,z:int)->int:
     var a=noise.get_noise_2d(x,z)
     var b=detail.get_noise_2d(x,z)
 
@@ -270,7 +370,8 @@ func build(k:Vector2i):
                         var adjacent=data[index_at(
                             x+d.x,ny,z+d.z)]
 
-                        if adjacent!=0:
+                        # Сквозь стекло, решётку и пшеницу видно соседей.
+                        if adjacent!=0 and not (Items.is_clear(adjacent) and adjacent!=b):
                             continue
 
                     var col:Color=Color.WHITE
@@ -289,8 +390,11 @@ func build(k:Vector2i):
                     var ax=ox+x+d.x
                     var az=oz+z+d.z
 
-                    if ny<height_at(ax,az)-2 and not in_castle(ax,az):
+                    if ny<height_at(ax,az)-2 and site_at(ax,az,0)==null:
                         light*=0.55
+
+                    if b==27:
+                        light=1.2
 
                     if b==5:
                         light*=0.9+random_at(
@@ -584,6 +688,6 @@ func create_data(
 
     var result = create_base_terrain(key)
 
-    var castle_data04 = Forest04.generate(self, key, result)
-    return preload("res://Castle.gd").generate(self, key, castle_data04)
+    var forest_data = Forest04.generate(self, key, result)
+    return stamp_structures(key, forest_data)
 
