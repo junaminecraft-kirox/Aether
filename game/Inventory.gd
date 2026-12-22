@@ -14,6 +14,7 @@ var active = 0
 var opened = false
 var picked = -1
 var last_creative = true
+var page = 0
 
 
 func _ready():
@@ -119,7 +120,11 @@ func apply_selected():
     else:
         combat.selected = -1
         game.selected = id if Items.is_block(id) else 0
-        combat.hand.equip_block()
+
+        if id > 0 and not Items.is_block(id):
+            combat.hand.equip_tool(id)
+        else:
+            combat.hand.equip_block()
 
 
 func select_hotbar(index: int):
@@ -164,6 +169,44 @@ func add_item(id: int, count: int) -> int:
     apply_selected()
     save_inventory()
     return count
+
+
+func count_item(id: int) -> int:
+    var total = 0
+
+    for slot in survival_slots:
+        if slot["id"] == id:
+            total += int(slot["count"])
+
+    return total
+
+
+func can_add(id: int, count: int) -> bool:
+    var space = 0
+
+    for slot in survival_slots:
+        if slot["id"] == 0:
+            space += Items.max_stack(id)
+        elif slot["id"] == id:
+            space += Items.max_stack(id) - int(slot["count"])
+
+    return space >= count
+
+
+func remove_item(id: int, count: int):
+    for i in range(survival_slots.size() - 1, -1, -1):
+        var slot = survival_slots[i]
+
+        if count > 0 and slot["id"] == id:
+            var taken = mini(int(slot["count"]), count)
+            slot["count"] -= taken
+            count -= taken
+
+            if slot["count"] <= 0:
+                survival_slots[i] = empty_slot()
+
+    apply_selected()
+    save_inventory()
 
 
 func open():
@@ -223,14 +266,18 @@ func palette_rect(index: int) -> Rect2:
 
 func button_rect(index: int) -> Rect2:
     var s = screen_size()
-    return Rect2(s.x * 0.5 - 330.0 + index * 225.0, s.y - 72.0, 210.0, 54.0)
+    return Rect2(s.x * 0.5 - 340.0 + index * 172.0, s.y - 72.0, 164.0, 54.0)
 
 
 func button_names() -> Array:
     if is_creative():
-        return ["МИШЕНЬ", "ОЧИСТИТЬ СЛОТ", "ЗАКРЫТЬ"]
+        return ["МИШЕНЬ", "ОЧИСТИТЬ", "ДАЛЬШЕ", "ЗАКРЫТЬ"]
 
-    return ["РАЗДЕЛИТЬ", "ВЫБРОСИТЬ", "ЗАКРЫТЬ"]
+    return ["РАЗДЕЛИТЬ", "ВЫБРОСИТЬ", "КРАФТ", "ЗАКРЫТЬ"]
+
+
+func page_ids() -> Array:
+    return Items.all_ids().slice(page * 27, page * 27 + 27)
 
 
 func draw_slot(rect: Rect2, slot: Dictionary, highlight: bool):
@@ -258,7 +305,7 @@ func draw_screen():
     canvas.draw_rect(Rect2(Vector2.ZERO, s), Color(0.02, 0.05, 0.08, 0.94))
 
     if is_creative():
-        var ids = Items.all_ids()
+        var ids = page_ids()
         chosen = active
 
         for i in range(ids.size()):
@@ -282,7 +329,7 @@ func draw_screen():
 
     var names = button_names()
 
-    for i in range(3):
+    for i in range(4):
         var rect = button_rect(i)
         canvas.draw_rect(rect, Color("20394b"))
         canvas.draw_rect(rect, Color("80edcf"), false, 2.0)
@@ -293,7 +340,7 @@ func draw_screen():
 
 
 func press_button(index: int):
-    if index == 2:
+    if index == 3:
         close()
         return
 
@@ -301,8 +348,16 @@ func press_button(index: int):
         if index == 0:
             combat.spawn_request = true
             close()
-        else:
+        elif index == 1:
             creative_slots[active] = empty_slot()
+        else:
+            page = (page + 1) % ceili(Items.all_ids().size() / 27.0)
+        return
+
+    if index == 2:
+        opened = false
+        canvas.visible = false
+        game.get_meta("aether_crafting").open("hand")
         return
 
     if picked < 0 or survival_slots[picked]["id"] == 0:
@@ -364,14 +419,14 @@ func _input(event):
 
     var point = event.position
 
-    for i in range(3):
+    for i in range(4):
         if button_rect(i).has_point(point):
             press_button(i)
             canvas.queue_redraw()
             return
 
     if is_creative():
-        var ids = Items.all_ids()
+        var ids = page_ids()
 
         for i in range(ids.size()):
             if palette_rect(i).has_point(point):

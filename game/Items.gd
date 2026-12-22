@@ -1,11 +1,40 @@
 extends RefCounted
 
 # Список всех блоков и предметов.
-# Блоки: 1-99 (номер совпадает с номером в мире), мечи: 100-106.
+# Блоки: 1-99 (номер совпадает с номером в мире), мечи: 100-106,
+# кирки: 110-115, топоры: 120-125, материалы: 200+.
 const Forest = preload("res://Forest.gd")
 
 const SWORD_BASE = 100
 const MAX_STACK = 64
+const PICKAXE_BASE = 110
+const AXE_BASE = 120
+
+const PLANKS = 12
+const TABLE = 13
+const FURNACE = 14
+const STICK = 200
+const COAL = 201
+const IRON = 202
+const SILVER = 203
+const DIAMOND = 204
+const KOTANIUM = 205
+
+const MATERIALS = {
+    200: "Палка",
+    201: "Уголь",
+    202: "Железный слиток",
+    203: "Серебряный слиток",
+    204: "Алмаз",
+    205: "Котаниумовый слиток"
+}
+
+const TIERS = ["Деревянн", "Каменн", "Железн", "Серебрян", "Алмазн", "Котаниумов"]
+const SPEEDS = [2.0, 3.5, 5.0, 6.5, 8.0, 11.0]
+const TIER_COLORS = ["a57a45", "8d9296", "d9dde0", "bfe3f5", "55e6d8", "a44cff"]
+
+static var extended_atlas: Texture2D
+static var icons: Dictionary = {}
 
 const BLOCKS = {
     1: {"name": "Дёрн", "time": 0.9, "drop": 2},
@@ -18,7 +47,10 @@ const BLOCKS = {
     8: {"name": "Берёзовое бревно", "time": 2.0, "drop": 8},
     9: {"name": "Берёзовая листва", "time": 0.35, "drop": 0},
     10: {"name": "Еловое бревно", "time": 2.0, "drop": 10},
-    11: {"name": "Еловая хвоя", "time": 0.35, "drop": 0}
+    11: {"name": "Еловая хвоя", "time": 0.35, "drop": 0},
+    12: {"name": "Доски", "time": 1.6, "drop": 12},
+    13: {"name": "Верстак", "time": 2.0, "drop": 13},
+    14: {"name": "Печь", "time": 4.5, "drop": 14}
 }
 
 const SWORDS = [
@@ -40,12 +72,48 @@ static func is_sword(id: int) -> bool:
     return id >= SWORD_BASE and id < SWORD_BASE + SWORDS.size()
 
 
+static func is_pickaxe(id: int) -> bool:
+    return id >= PICKAXE_BASE and id < PICKAXE_BASE + 6
+
+
+static func is_axe(id: int) -> bool:
+    return id >= AXE_BASE and id < AXE_BASE + 6
+
+
 static func exists(id: int) -> bool:
-    return is_block(id) or is_sword(id)
+    return (
+        is_block(id) or is_sword(id) or is_pickaxe(id)
+        or is_axe(id) or MATERIALS.has(id)
+    )
+
+
+static func needs_pickaxe(block: int) -> bool:
+    return block == 3 or block == FURNACE
+
+
+# Время добычи блока с учётом инструмента в руке.
+static func mine_time(block: int, held: int) -> float:
+    var time = float(BLOCKS[block]["time"])
+
+    if needs_pickaxe(block) and is_pickaxe(held):
+        return time / SPEEDS[held - PICKAXE_BASE]
+
+    if block in [4, 8, 10, PLANKS, TABLE] and is_axe(held):
+        return time / SPEEDS[held - AXE_BASE]
+
+    return time
+
+
+static func drop_for(block: int, held: int) -> int:
+    # Камень и печь без кирки разбиваются впустую.
+    if needs_pickaxe(block) and not is_pickaxe(held):
+        return 0
+
+    return int(BLOCKS[block]["drop"])
 
 
 static func max_stack(id: int) -> int:
-    return 1 if is_sword(id) else MAX_STACK
+    return 1 if (is_sword(id) or is_pickaxe(id) or is_axe(id)) else MAX_STACK
 
 
 static func title(id: int) -> String:
@@ -55,7 +123,13 @@ static func title(id: int) -> String:
     if is_sword(id):
         return SWORDS[id - SWORD_BASE][0]
 
-    return ""
+    if is_pickaxe(id):
+        return TIERS[id - PICKAXE_BASE] + "ая кирка"
+
+    if is_axe(id):
+        return TIERS[id - AXE_BASE] + "ый топор"
+
+    return MATERIALS.get(id, "")
 
 
 static func all_ids() -> Array:
@@ -64,11 +138,30 @@ static func all_ids() -> Array:
     for i in range(SWORDS.size()):
         result.append(SWORD_BASE + i)
 
+    for i in range(6):
+        result.append(PICKAXE_BASE + i)
+
+    for i in range(6):
+        result.append(AXE_BASE + i)
+
+    result.append_array(MATERIALS.keys())
     return result
 
 
 # Клетка атласа (столбец, ряд) для грани: face = 1 верх, 0 бок, -1 низ.
 static func tile(id: int, face: int) -> Vector2i:
+    if id == PLANKS:
+        return Vector2i(0, 3)
+
+    if id == TABLE:
+        if face > 0:
+            return Vector2i(1, 3)
+
+        return Vector2i(2, 3) if face == 0 else Vector2i(0, 3)
+
+    if id == FURNACE:
+        return Vector2i(3, 3) if face == 0 else Vector2i(4, 3)
+
     var base = Forest.original_block(id)
     var column = base - 1
 
@@ -94,22 +187,119 @@ static func tile(id: int, face: int) -> Vector2i:
     return Vector2i(column, row)
 
 
+# Атлас леса (3 ряда) плюс ряд рукодельных блоков.
+static func atlas() -> Texture2D:
+    if extended_atlas != null:
+        return extended_atlas
+
+    var source = Forest.atlas().get_image()
+    source.convert(Image.FORMAT_RGBA8)
+
+    var image = Image.create(144, 64, false, Image.FORMAT_RGBA8)
+    image.blit_rect(source, Rect2i(0, 0, 144, 48), Vector2i.ZERO)
+
+    var random = RandomNumberGenerator.new()
+    random.seed = 55121
+
+    for column in range(5):
+        for x in range(16):
+            for y in range(16):
+                var stone = column >= 3
+                var color = Color("7d8287") if stone else Color("a87b46")
+                color = color.darkened(random.randf() * 0.14)
+
+                if not stone and y % 4 == 3:
+                    color = color.darkened(0.3)
+
+                # Сетка на крышке верстака
+                if column == 1 and (x == 0 or x == 15 or y == 0 or y == 15 or x == 7 or y == 7):
+                    color = Color("4f351f")
+
+                # Инструменты на боку верстака
+                if column == 2 and y >= 4 and y <= 11 and (x == 4 or x == 11):
+                    color = Color("3b2c22")
+
+                # Топка печи
+                if column == 3 and x >= 4 and x <= 11 and y >= 7 and y <= 13:
+                    color = Color("e98a2e") if y >= 11 else Color("232323")
+
+                if column == 4 and (x < 2 or x > 13 or y < 2 or y > 13):
+                    color = color.darkened(0.25)
+
+                image.set_pixel(column * 16 + x, 48 + y, color)
+
+    extended_atlas = ImageTexture.create_from_image(image)
+    return extended_atlas
+
+
+# Нарисованные кодом значки инструментов и материалов.
+static func item_image(id: int) -> Image:
+    var image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+    var wood = Color("8a5a30")
+
+    if is_pickaxe(id) or is_axe(id):
+        var tier = id - PICKAXE_BASE if is_pickaxe(id) else id - AXE_BASE
+        var head = Color(TIER_COLORS[tier])
+
+        for i in range(2, 13):
+            image.fill_rect(Rect2i(i, 15 - i, 2, 2), wood)
+
+        if is_pickaxe(id):
+            for part in [Rect2i(4, 1, 7, 2), Rect2i(10, 2, 3, 2), Rect2i(12, 3, 3, 3), Rect2i(13, 5, 2, 7)]:
+                image.fill_rect(part, head)
+        else:
+            for part in [Rect2i(8, 1, 4, 3), Rect2i(7, 2, 7, 4), Rect2i(10, 6, 5, 3), Rect2i(12, 9, 3, 2)]:
+                image.fill_rect(part, head)
+
+    elif id == STICK:
+        for i in range(3, 12):
+            image.fill_rect(Rect2i(i, 14 - i, 2, 2), wood)
+
+    elif id == COAL or id == DIAMOND:
+        var color = Color("2b2b30") if id == COAL else Color(TIER_COLORS[4])
+
+        for y in range(3, 13):
+            var half = 6 - int(absf(y - 7.5))
+            image.fill_rect(Rect2i(8 - half, y, half * 2, 1), color.lightened((12 - y) * 0.03))
+
+    else:
+        var color = Color(TIER_COLORS[2])
+
+        if id == SILVER:
+            color = Color(TIER_COLORS[3])
+
+        if id == KOTANIUM:
+            color = Color(TIER_COLORS[5])
+
+        image.fill_rect(Rect2i(3, 6, 10, 3), color.lightened(0.25))
+        image.fill_rect(Rect2i(1, 9, 14, 4), color)
+
+    return image
+
+
+static func item_icon(id: int) -> Texture2D:
+    if not icons.has(id):
+        icons[id] = ImageTexture.create_from_image(item_image(id))
+
+    return icons[id]
+
+
 static func draw_icon(canvas: CanvasItem, rect: Rect2, id: int):
     var side = minf(rect.size.x, rect.size.y) * 0.64
     var icon = Rect2(rect.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side)
 
     if is_block(id):
-        var atlas = Forest.atlas()
+        var texture_atlas = atlas()
         var front = tile(id, 0)
         var top = tile(id, 1)
 
         canvas.draw_texture_rect_region(
-            atlas,
+            texture_atlas,
             Rect2(icon.position + Vector2(0, side * 0.25), Vector2(side, side * 0.75)),
             Rect2(front.x * 16, front.y * 16, 16, 16)
         )
         canvas.draw_texture_rect_region(
-            atlas,
+            texture_atlas,
             Rect2(icon.position, Vector2(side, side * 0.25)),
             Rect2(top.x * 16, top.y * 16, 16, 16),
             Color(1.15, 1.15, 1.15)
@@ -120,6 +310,9 @@ static func draw_icon(canvas: CanvasItem, rect: Rect2, id: int):
 
         if texture != null:
             canvas.draw_texture_rect(texture, icon.grow(side * 0.15), false)
+
+    elif exists(id):
+        canvas.draw_texture_rect(item_icon(id), icon.grow(side * 0.1), false)
 
 
 static func draw_count(canvas: CanvasItem, rect: Rect2, count: int):

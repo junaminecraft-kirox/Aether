@@ -2,6 +2,9 @@ extends Node3D
 
 const Items = preload("res://Items.gd")
 
+var current_tool = 0
+var tool_models = {}
+
 var game
 var pivot=Node3D.new()
 var grip=Node3D.new()
@@ -387,7 +390,7 @@ func create_block(id:int):
 
             var uv=Vector2(
                 (cell.x+lerpf(0.02,0.98,tx))/9.0,
-                (cell.y+lerpf(0.02,0.98,ty))/3.0
+                (cell.y+lerpf(0.02,0.98,ty))/4.0
             )
 
             st.set_uv(uv)
@@ -396,7 +399,7 @@ func create_block(id:int):
             if has_atlas:
                 st.set_color(Color.WHITE)
             else:
-                st.set_color(game.world.colors[id])
+                st.set_color(Color.WHITE)
 
             st.add_vertex(corners[i]*0.105)
 
@@ -406,7 +409,7 @@ func create_block(id:int):
     mat.vertex_color_use_as_albedo=true
 
     if has_atlas:
-        mat.albedo_texture=Items.Forest.atlas()
+        mat.albedo_texture=Items.atlas()
         mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
     obj.material_override=mat
@@ -420,12 +423,42 @@ func create_block(id:int):
     root.visible=false
     block_models[id]=root
 
+func equip_tool(id:int):
+    current_sword=-1
+    current_tool=id
+    last_item=-100
+    update_item()
+
+func create_tool(id:int):
+    var image=Items.item_image(id)
+    var model=Node3D.new()
+    item_root.add_child(model)
+    var pixel=0.2/16.0
+
+    for x in range(16):
+        for y in range(16):
+            var color=image.get_pixel(x,y)
+
+            if color.a>0.5:
+                box(
+                    model,
+                    Vector3((x-3)*pixel,(12-y)*pixel,0.0),
+                    Vector3(pixel,pixel,0.012),
+                    color
+                )
+
+    model.rotation_degrees=Vector3(-12,-24,10)
+    model.visible=false
+    tool_models[id]=model
+
 func equip_sword(id:int):
+    current_tool=0
     current_sword=id
     last_item=-100
     update_item()
 
 func equip_block():
+    current_tool=0
     current_sword=-1
     last_item=-100
     update_item()
@@ -438,6 +471,8 @@ func update_item():
 
     if current_sword>=0:
         key=100+current_sword
+    elif current_tool>0:
+        key=1000+current_tool
 
     if key==last_item:
         return
@@ -450,9 +485,17 @@ func update_item():
     for obj in block_models.values():
         obj.visible=false
 
+    for obj in tool_models.values():
+        obj.visible=false
+
     if current_sword>=0:
         if sword_models.has(current_sword):
             sword_models[current_sword].visible=true
+    elif current_tool>0:
+        if not tool_models.has(current_tool):
+            create_tool(current_tool)
+
+        tool_models[current_tool].visible=true
     else:
         var id=int(game.selected)
 

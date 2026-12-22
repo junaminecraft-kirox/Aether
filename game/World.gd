@@ -10,6 +10,7 @@ var chunks={}
 var edits={}
 var dirty={}
 var chunk_data={}
+const Items = preload("res://Items.gd")
 var noise=FastNoiseLite.new()
 var detail=FastNoiseLite.new()
 var material=StandardMaterial3D.new()
@@ -46,7 +47,7 @@ func _ready():
 
     material.vertex_color_use_as_albedo=true
     material.roughness=0.96
-    material.albedo_texture=Forest04.atlas()
+    material.albedo_texture=Items.atlas()
     material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
     material.metallic=0.0
 
@@ -190,7 +191,7 @@ func build(k:Vector2i):
                         if adjacent!=0:
                             continue
 
-                    var col:Color=colors[Forest04.original_block(b)]
+                    var col:Color=Color.WHITE
 
                     if b==1 and d.y==0:
                         col=Color("849345")
@@ -234,8 +235,6 @@ func build(k:Vector2i):
     chunks[k]=obj
     dirty.erase(k)
 func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
-    var forest_block_id = int(b)
-    b = Forest04.original_block(b)
     var u=Vector3.RIGHT
 
     if absf(n.x)>0.5:
@@ -258,19 +257,6 @@ func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
         if n.y==0.0 and corners[i].y<center.y:
             shade=0.84
 
-        var tile_id=b-1
-
-        if b==1:
-            if n.y>0.5:
-                tile_id=0
-            elif n.y< -0.5:
-                tile_id=1
-            else:
-                tile_id=7
-
-        if b==4 and absf(n.y)>0.5:
-            tile_id=8
-
         var local_pos:Vector3=corners[i]-p
         var tx=local_pos.x
         var ty=1.0-local_pos.y
@@ -282,12 +268,12 @@ func add_face(st:SurfaceTool,p:Vector3,n:Vector3,b:int,light:float,c:Color):
             tx=local_pos.x
             ty=local_pos.z
 
-        var uv=Vector2(
-            (float(tile_id)+lerpf(0.002,0.998,tx))/9.0,
-            lerpf(0.002,0.998,ty)
-        )
+        var cell=Items.tile(b,int(n.y))
 
-        st.set_uv(Forest04.forest_uv(uv, forest_block_id))
+        st.set_uv(Vector2(
+            (cell.x+lerpf(0.002,0.998,tx))/9.0,
+            (cell.y+lerpf(0.002,0.998,ty))/4.0
+        ))
 
         var brightness=clampf(light*shade,0.5,1.0)
         var col=Color.WHITE*brightness

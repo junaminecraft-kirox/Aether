@@ -72,6 +72,7 @@ func _ready():
     game = get_parent()
     call_deferred("add_child", preload("res://Settings.gd").new())
     call_deferred("add_child", preload("res://Inventory.gd").new())
+    call_deferred("add_child", preload("res://Crafting.gd").new())
     call_deferred("add_child", preload("res://Hotbar.gd").new())
     call_deferred("add_child", preload("res://Atmosphere.gd").new())
     call_deferred("add_child", preload("res://GameModes.gd").new())
@@ -553,6 +554,10 @@ func _input(event):
         return
 
     if Controls.hit("build",p,s):
+        if game.try_use_block():
+            get_viewport().set_input_as_handled()
+            return
+
         if selected>=0:
             get_viewport().set_input_as_handled()
 

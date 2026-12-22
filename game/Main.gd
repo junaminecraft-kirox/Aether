@@ -247,7 +247,7 @@ func create_ui():
     story.pressed.connect(show_story)
 
     var version=Label.new()
-    version.text="AETHER  /  ALPHA 0.7   •   MOBILE"
+    version.text="AETHER  /  ALPHA 0.8   •   MOBILE"
     version.position=Vector2(20,15)
     version.add_theme_font_size_override("font_size",15)
     menu.add_child(version)
@@ -485,6 +485,33 @@ func _input(event):
 
             yaw-=delta.x*0.004
             pitch=clampf(pitch-delta.y*0.004,-1.46,1.46)
+
+# Нажатие «Ставить» по верстаку или печи открывает их.
+func try_use_block() -> bool:
+    var origin=camera.global_position
+    var end=origin-camera.global_transform.basis.z*5.0
+    var query=PhysicsRayQueryParameters3D.create(origin,end)
+    query.exclude=[player.get_rid()]
+    var hit=get_world_3d().direct_space_state.intersect_ray(query)
+
+    if hit.is_empty():
+        return false
+
+    var point:Vector3=hit.position-hit.normal*0.1
+    var block=Vector3i(point.floor())
+    var id=world.get_block(block)
+
+    if id!=13 and id!=14:
+        return false
+
+    var inventory=get_meta("aether_inventory",null)
+
+    if not is_instance_valid(inventory) or inventory.is_creative():
+        notify("Крафт работает в выживании",2.0)
+        return true
+
+    get_meta("aether_crafting").open("table" if id==13 else "furnace",block)
+    return true
 
 func interact(place:bool):
     var inventory=get_meta("aether_inventory",null)

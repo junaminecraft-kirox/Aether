@@ -25,11 +25,11 @@ func setup(parent_game, item_id: int):
 
         for i in [0, 1, 2, 0, 2, 3]:
             st.set_normal(n)
-            st.set_uv(Vector2((cell.x + uvs[i].x) / 9.0, (cell.y + uvs[i].y) / 3.0))
+            st.set_uv(Vector2((cell.x + uvs[i].x) / 9.0, (cell.y + uvs[i].y) / 4.0))
             st.add_vertex((n + corners[i]) * 0.14)
 
     var material = StandardMaterial3D.new()
-    material.albedo_texture = Items.Forest.atlas()
+    material.albedo_texture = Items.atlas()
     material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
 

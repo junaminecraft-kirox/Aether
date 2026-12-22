@@ -104,11 +104,16 @@ func _physics_process(delta):
     if combat.hand.swing <= 0.1:
         combat.hand.attack()
 
-    progress += delta / float(Items.BLOCKS[id]["time"])
+    var held = game.get_meta("aether_inventory").held_id()
+    progress += delta / Items.mine_time(id, held)
 
     if progress >= 1.0:
         game.world.change_block(block, 0)
-        spawn_drop(block, int(Items.BLOCKS[id]["drop"]))
+        spawn_drop(block, Items.drop_for(id, held))
+
+        if id == Items.FURNACE:
+            game.get_meta("aether_crafting").break_furnace(block)
+
         reset()
         return
 
